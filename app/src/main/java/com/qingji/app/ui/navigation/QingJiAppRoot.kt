@@ -1804,60 +1804,9 @@ fun QingJiAppRoot(
         )
     }
 
-    // QJ-ONBOARDING-3STEP-V1：首次设置后三步引导，底部浮卡不遮底栏、可跳过。
-    // 老用户 guide3StepState=null 永不自动弹；完成/跳过落终态；设置重看走独立弹层不改状态。
-    var guideStep by remember { mutableIntStateOf(0) }
-    val guideState = settings.guide3StepState
-    LaunchedEffect(guideState) {
-        if (guideState == com.qingji.app.domain.Guide3StepRules.PENDING) {
-            com.qingji.app.data.prefs.SettingsStore.set(
-                context,
-                com.qingji.app.data.prefs.SettingsKeys.GUIDE_3STEP_STATE,
-                com.qingji.app.domain.Guide3StepRules.IN_PROGRESS
-            )
-        }
-    }
-    if (com.qingji.app.domain.Guide3StepRules.shouldAutoShow(guideState) &&
-        (currentRoute == QingJiTab.Home.route || currentRoute == QingJiTab.Progress.route)
-    ) {
-        Box(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-            contentAlignment = Alignment.BottomCenter
-        ) {
-            com.qingji.app.ui.components.Guide3StepCard(
-                step = guideStep,
-                onStepChange = { next ->
-                    guideStep = next
-                    val target = if (next == 1) QingJiTab.Progress else QingJiTab.Home
-                    if (currentRoute != target.route) onBarTabSelected(target)
-                },
-                onSkip = {
-                    scope.launch {
-                        com.qingji.app.data.prefs.SettingsStore.set(
-                            context,
-                            com.qingji.app.data.prefs.SettingsKeys.GUIDE_3STEP_STATE,
-                            com.qingji.app.domain.Guide3StepRules.SKIPPED
-                        )
-                    }
-                },
-                onFinish = {
-                    scope.launch {
-                        com.qingji.app.data.prefs.SettingsStore.set(
-                            context,
-                            com.qingji.app.data.prefs.SettingsKeys.GUIDE_3STEP_STATE,
-                            com.qingji.app.domain.Guide3StepRules.COMPLETED
-                        )
-                    }
-                    if (currentRoute != QingJiTab.Home.route) onBarTabSelected(QingJiTab.Home)
-                },
-                modifier = Modifier.padding(bottom = 104.dp)
-            )
-        }
-    }
-
     // Spotlight 聚光引导：按路由触发，锚点在各页真实元素上注册。
-    // 三步引导在场时让路不叠；完成集与 onboardingDone/版本标记独立。
-    if (!com.qingji.app.domain.Guide3StepRules.shouldAutoShow(guideState)) {
+    // 完成集与 onboardingDone/版本标记独立（2026-12-30 三步引导已删，只留聚光）。
+    run {
         val spotlightGuide = when (currentRoute) {
             QingJiRoutes.AiConfig -> com.qingji.app.ui.guide.GuideId.AI_CONFIG
             QingJiRoutes.AiChat -> com.qingji.app.ui.guide.GuideId.AI_CHAT
@@ -1875,7 +1824,7 @@ fun QingJiAppRoot(
     }
 
     // GitHub Star 引导：使用满 7 天且有记录才弹一次（判定 GitHubStarPromptRules，
-    // 状态只存本机）。只在首页弹，成就庆祝和三步引导在场时让路，不叠弹窗。
+    // 状态只存本机）。只在首页弹，成就庆祝在场时让路，不叠弹窗。
     val starPromptStore = remember {
         com.qingji.app.data.prefs.GitHubStarPromptStore(context)
     }
@@ -1895,8 +1844,7 @@ fun QingJiAppRoot(
     }
     if (showStarPrompt &&
         currentRoute == QingJiTab.Home.route &&
-        celebrationQueue.isEmpty() &&
-        !com.qingji.app.domain.Guide3StepRules.shouldAutoShow(guideState)
+        celebrationQueue.isEmpty()
     ) {
         com.qingji.app.ui.components.GitHubStarPromptDialog(
             onOpenRepo = {

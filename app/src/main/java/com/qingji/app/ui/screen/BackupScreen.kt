@@ -1,5 +1,8 @@
 package com.qingji.app.ui.screen
+import com.qingji.app.ui.guide.GuideId
+import com.qingji.app.ui.guide.RegisterGuidePrepare
 import com.qingji.app.ui.guide.guideAnchor
+import com.qingji.app.ui.guide.scrollToGuideAnchor
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.filled.ExpandMore
@@ -37,6 +40,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -88,6 +92,14 @@ import com.qingji.app.ui.i18n.s
 @Composable
 fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val guideScrollState = rememberScrollState()
+    val guideDensity = LocalDensity.current
+    // 导出按钮在长页下方：聚光 prepare 先滚到锚点再展示，不跳步吞掉
+    RegisterGuidePrepare(GuideId.BACKUP) { anchor ->
+        if (anchor == "backup_export") {
+            scrollToGuideAnchor(guideScrollState, anchor, with(guideDensity) { 120.dp.toPx() })
+        } else false
+    }
     // TASK-06：任务状态与结果都交给 BackupViewModel，UI 只负责显示与转发操作。
     val vm: BackupViewModel = viewModel()
     val busy by vm.busy.collectAsState()
@@ -195,7 +207,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .qingJiVerticalScrollWithEdgeFade()
+                .qingJiVerticalScrollWithEdgeFade(guideScrollState)
                 .padding(16.dp)
         ) {
             // ---------- 换机与数据迁移（v1.4.2：从设置主页「关于」并进来） ----------

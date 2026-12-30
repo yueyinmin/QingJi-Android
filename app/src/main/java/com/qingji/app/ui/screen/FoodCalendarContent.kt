@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen
 
+import com.qingji.app.ui.guide.guideAnchor
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -199,7 +201,8 @@ fun FoodCalendarContent(
             .qingJiVerticalScrollWithEdgeFade(rememberScrollState())
             .padding(horizontal = Dimens.ScreenPadding)
     ) {
-        SectionCard {
+        // 引导只圈日历网格卡，不连贴纸堆与统计整页（2026-12-30 mulin 真机）
+        SectionCard(modifier = Modifier.guideAnchor("food_calendar_grid")) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()

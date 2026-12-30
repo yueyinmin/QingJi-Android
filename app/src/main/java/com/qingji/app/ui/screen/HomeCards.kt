@@ -1,4 +1,6 @@
 package com.qingji.app.ui.screen
+
+import com.qingji.app.ui.guide.guideAnchor
 import androidx.compose.material.icons.filled.Mic
 
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -190,7 +192,8 @@ internal fun TodaySummaryCard(
     // 下方营养素卡与水杯卡并排等高，水杯不再挤在热量卡右侧被悬浮列挡。
     // 关闭饮水卡时按之前版本原样：营养素回到热量卡内，灰线隔开，不再单独成卡。
     Column(modifier = Modifier.fillMaxWidth()) {
-    SectionCard(contentPadding = com.qingji.app.ui.theme.Dimens.CardPadding, onClick = { onOpenTodayData() }) {
+    // 引导只圈今日剩余卡，不连营养素+饮水整块（2026-12-30 mulin 真机）
+    SectionCard(modifier = Modifier.guideAnchor("home_remaining"), contentPadding = com.qingji.app.ui.theme.Dimens.CardPadding, onClick = { onOpenTodayData() }) {
         // ---------- 标题行：今日剩余 › ----------
         // 2026-12-20 mulin 定：首页不再显示减脂/增肌/保持绿色状态胶囊；
         // 目标模式本身仍在目标与热量页设置、参与热量计算，只是不在首页挂状态。

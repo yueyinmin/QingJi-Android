@@ -27,7 +27,8 @@ private val EN: Map<String, String> = mapOf(
     "先添加一个服务，接口地址和模型名会按服务商预填。" to "Add a service first; the endpoint and model name are prefilled for the provider.",
     "填写 API Key" to "Enter your API key",
     "去对应 AI 官网申请一个 Key 填进来，先测试连接再保存。Key 只加密存在本机。" to "Get a key from the provider's official site, paste it here, test the connection, then save. The key is stored encrypted on this device only.",
-    "语音默认用 AI 转写；没填 API Key 时会直接提示，不会录音白等。" to "Voice uses AI transcription by default. Without an API key you get a prompt right away instead of recording for nothing.",
+    "测试并保存" to "Test and save",
+    "先测试连接，通了再保存。语音默认用 AI 转写；没填 API Key 时会直接提示，不会录音白等。" to "Test the connection first, then save. Voice uses AI transcription by default; without an API key you get a prompt right away instead of recording for nothing.",
     "和管家说话" to "Talk to your assistant",
     "打字或点语音都可以。语音默认 AI 转写，没填 API Key 会先提示去设置填写。" to "Type or use voice. Voice uses AI transcription by default; without an API key you will be prompted to add one in Settings first.",
     "AI 只生成候选卡或提案，你确认后才写入本地记录。" to "AI only creates candidate cards or proposals; nothing is written to your local records until you confirm.",
@@ -35,7 +36,7 @@ private val EN: Map<String, String> = mapOf(
     "近三十天贴纸" to "Last 30 days of stickers",
     "下方是近三十天的餐食贴纸堆，滚动时会自动暂停物理效果。" to "Below is the sticker pile from the last 30 days; its physics pauses automatically while you scroll.",
     "这里看今天还能吃多少，营养素和饮水也在首页。" to "See how much you can still eat today; macros and water are on Home too.",
-    "拍照、语音、文字都能记；AI 结果先出候选卡，确认后才入账。" to "Log by photo, voice, or text. AI results come as candidate cards first and are only recorded after you confirm.",
+    "拍照识别、语音、打字或食物库选现成的都能记；语音默认 AI 转写，没填 API Key 会先提示。AI 结果先出候选卡，确认后才入账。" to "Log by photo, voice, typing, or picking from the food library. Voice uses AI transcription by default; without an API key you will be prompted first. AI results come as candidate cards and are only recorded after you confirm.",
     "体重、体脂和围度趋势在这里看，没有记录时显示空状态。" to "Weight, body fat, and measurement trends live here, with an empty state when there is no record yet.",
     "周期对比" to "Period comparison",
     "本期和上期的摄入、饮水、训练量差值一眼能看清。" to "Intake, water, and training differences versus the previous period at a glance.",
@@ -104,7 +105,7 @@ private val EN: Map<String, String> = mapOf(
     "场" to " sessions",
     "多休息 60 秒" to "Rest 60s more",
     "大致平衡" to "Roughly balanced",
-    "头像层展开后再下拉同步" to "Expand the avatar layer, then pull down to sync",
+    "打开 App 自动同步一次，头像层展开后再下拉也可手动同步；数据来自 Health Connect，未授权先去健康数据中心授权并选择数据" to "Syncs once when the app opens; expand the avatar layer and pull down to sync manually. Data comes from Health Connect; if not authorized yet, grant access and pick data in the health data center first",
     "对比数据读取失败，稍后再看。" to "Couldn't load comparison data; check back later.",
     "导入后只是换说话风格，记录、计算和确认规则不变。" to "Importing only changes the speaking style; records, calculations, and confirmation rules stay the same.",
     "导入并使用" to "Import and use",
@@ -4316,30 +4317,10 @@ private val EN: Map<String, String> = mapOf(
     "偏高" to "Above average",
     "填齐围度后自动估算（腰围需大于颈围）" to "Fill in the measurements to estimate (waist must exceed neck)",
     "海军围度法估算，仅供参考，不是医疗测量；围度量法不同结果会有偏差" to "US Navy circumference estimate for reference only, not a medical measurement; tape placement affects the result",
-    // ---------- 三步引导 QJ-ONBOARDING-3STEP-V1 ----------
-    "看进展" to "Track progress",
-    "拍照或打字记录饮食与运动，AI 先生成候选卡，你确认后才写入。点底部「+ 记一笔」开始。" to
-        "Log meals and workouts by photo or text. AI drafts a candidate card first; nothing is saved until you confirm. Tap + Quick add below to start.",
-    "体重、营养和训练趋势都在「进展」页。没有记录时显示空状态，记了才有趋势。" to
-        "Weight, nutrition and workout trends live on the Progress tab. Empty states stay empty until you log real data.",
-    "AI 管家帮你分析记录、阶段复盘。长期记忆只会先提议，你确认后才保存。" to
-        "The AI assistant reviews your logs and progress. Long-term memories are only proposed first and saved after you confirm.",
     "跳过引导" to "Skip guide",
     "完成引导" to "Finish",
-    "使用指南" to "User guide",
-    "三步引导" to "3-step guide",
-    "记一笔、看进展、AI 管家" to "Log it, track progress, AI assistant",
-    "新手引导" to "Getting started",
     "引导设置" to "Guide settings",
-    "首次引导重看" to "Replay first-run guide",
     "API 填写引导" to "API key guide",
-    "健康同步说明" to "Health sync guide",
-    "记录方式" to "Ways to log",
-    "去健康数据中心" to "Open health data center",
-    "打开 App 会自动同步一次健康数据，首页下拉也能手动同步，同步完底部会提示。数据来自 Health Connect，可来自手表、手机或其他健康 App，不一定是手表。还没授权时，先去健康数据中心授权并选择要同步的数据。" to
-        "Health data syncs once when you open the app; pull down on Home to sync manually, with a confirmation at the bottom. Data comes from Health Connect and may come from a watch, phone, or another health app. If not authorized yet, grant access in the health data center first.",
-    "四种记法：拍照识别、打字描述、语音说一句、食物库选现成的。AI 只生成候选卡，你确认后才写入记录；没确认的不计入统计。" to
-        "Four ways to log: photo recognition, typing, voice, or picking from the food library. AI only drafts candidate cards; nothing is saved or counted until you confirm.",
     // ---------- 英文界面全面修复：品牌 / 预设目标 / 默认名 ----------
     "老乡鸡" to "Lao Xiang Ji",
     "肯德基" to "KFC",

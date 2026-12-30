@@ -3,6 +3,7 @@ package com.qingji.app.ui.screen.aichat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,6 +21,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.qingji.app.ui.guide.guideAnchor
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextSecondary
@@ -96,7 +98,16 @@ fun ChatMessageList(
                     modifier = Modifier.padding(start = 2.dp, bottom = 2.dp)
                 )
             }
-            items(groupFoodLogMessages(messages), key = { it.first().id }) { group ->
+            // 引导锚点只圈第一张候选/提案卡，不圈整页消息列表；
+            // 还没有候选卡时锚点不存在，该步自动跳过（2026-12-30 mulin 真机同类收小）。
+            val groups = groupFoodLogMessages(messages)
+            val firstProposalGroupId = groups.firstOrNull { g -> g.any { it.proposal != null } }?.first()?.id
+            items(groups, key = { it.first().id }) { group ->
+              Box(
+                modifier = if (group.first().id == firstProposalGroupId) {
+                    Modifier.guideAnchor("ai_chat_candidate")
+                } else Modifier
+              ) {
                 if (group.size > 1) {
                     // A+C 合卡：同一餐连续多道菜只画一张汇总勾选卡，数据仍分条。
                     FoodLogGroupCard(
@@ -130,6 +141,7 @@ fun ChatMessageList(
                     onRecordRecommendation = onRecordRecommendation
                 )
                 }
+              }
             }
             if (quickPrompts.isNotEmpty()) {
                 item(key = "quick-prompts") {

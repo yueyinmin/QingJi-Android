@@ -109,9 +109,10 @@ class SpotlightGuideTest {
         val sources = listOf(
             "src/main/java/com/qingji/app/ui/screen/AiConfigScreen.kt",
             "src/main/java/com/qingji/app/ui/screen/AiChatScreen.kt",
-            "src/main/java/com/qingji/app/ui/screen/FoodCalendarScreen.kt",
+            "src/main/java/com/qingji/app/ui/screen/aichat/ChatMessageList.kt",
+            "src/main/java/com/qingji/app/ui/screen/FoodCalendarContent.kt",
             "src/main/java/com/qingji/app/ui/screen/FoodGravityPile.kt",
-            "src/main/java/com/qingji/app/ui/screen/HomeScreen.kt",
+            "src/main/java/com/qingji/app/ui/screen/HomeCards.kt",
             "src/main/java/com/qingji/app/ui/navigation/BottomBar.kt",
             "src/main/java/com/qingji/app/ui/screen/ProgressScreen.kt",
             "src/main/java/com/qingji/app/ui/screen/FastingScreen.kt",
@@ -121,5 +122,124 @@ class SpotlightGuideTest {
         anchors.forEach { anchor ->
             assertTrue("missing anchor $anchor", sources.contains("guideAnchor(\"$anchor\")"))
         }
+    }
+
+    @Test
+    fun `说明卡定位上半屏放下方下半屏放上方且不压锚点`() {
+        // 锚点在上半屏 -> 卡在下方，顶边在锚点底边之下
+        val below = GuidePlacement.place(
+            holeTop = 200f, holeBottom = 400f, containerHeight = 2000f,
+            cardHeight = 350f, safeTop = 60f, safeBottom = 1900f, gap = 24f, margin = 32f
+        )
+        assertEquals(GuideCardSide.BELOW, below.side)
+        assertTrue(below.y >= 400f)
+        // 锚点在下半屏 -> 卡在上方，底边在锚点顶边之上
+        val above = GuidePlacement.place(
+            holeTop = 1500f, holeBottom = 1700f, containerHeight = 2000f,
+            cardHeight = 350f, safeTop = 60f, safeBottom = 1900f, gap = 24f, margin = 32f
+        )
+        assertEquals(GuideCardSide.ABOVE, above.side)
+        assertTrue(above.y + 350f <= 1500f)
+        // 日历网格占大半屏、上面放不下 -> 放下面（mulin 原话场景）
+        val calendar = GuidePlacement.place(
+            holeTop = 280f, holeBottom = 1250f, containerHeight = 2000f,
+            cardHeight = 350f, safeTop = 60f, safeBottom = 1900f, gap = 24f, margin = 32f
+        )
+        assertEquals(GuideCardSide.BELOW, calendar.side)
+        assertTrue(calendar.y >= 1250f)
+    }
+
+    @Test
+    fun `两侧都放不下选空间大侧限高且不进安全区`() {
+        // 锚点几乎占满：下方空间 126、上方 188 -> 选上方限高，不压状态栏
+        val p = GuidePlacement.place(
+            holeTop = 300f, holeBottom = 1700f, containerHeight = 2000f,
+            cardHeight = 350f, safeTop = 60f, safeBottom = 1900f, gap = 24f, margin = 32f
+        )
+        assertEquals(GuideCardSide.ABOVE, p.side)
+        assertTrue(p.maxHeight < 350f)
+        assertTrue(p.y >= 60f + 32f)
+        assertTrue(p.y + p.maxHeight <= 300f)
+        // IME 抬高 safeBottom 后卡片不进键盘区
+        val ime = GuidePlacement.place(
+            holeTop = 200f, holeBottom = 400f, containerHeight = 2000f,
+            cardHeight = 350f, safeTop = 60f, safeBottom = 1100f, gap = 24f, margin = 32f
+        )
+        assertTrue(ime.y + minOf(350f, ime.maxHeight) <= 1100f)
+    }
+
+    @Test
+    fun `说明卡实心不透明浅色纯白深色实心`() {
+        val guide = src("src/main/java/com/qingji/app/ui/guide/SpotlightGuide.kt")
+        assertTrue(guide.contains("background(SurfaceGuideCard)"))
+        assertFalse(guide.contains("background(CardWhite)"))
+        val color = src("src/main/java/com/qingji/app/ui/theme/Color.kt")
+        val token = color.substringAfter("val SurfaceGuideCard").substringBefore("/** 底部弹层")
+        assertTrue(token.contains("Color.White"))
+        assertTrue(token.contains("alpha = 1f"))
+        assertFalse(token.contains("cardAlpha"))
+    }
+
+    @Test
+    fun `锚点范围收小只圈目标区域`() {
+        val calendar = src("src/main/java/com/qingji/app/ui/screen/FoodCalendarContent.kt")
+        assertTrue(calendar.contains("SectionCard(modifier = Modifier.guideAnchor(\"food_calendar_grid\"))"))
+        val calendarScreen = src("src/main/java/com/qingji/app/ui/screen/FoodCalendarScreen.kt")
+        assertFalse(calendarScreen.contains("food_calendar_grid"))
+        val homeCards = src("src/main/java/com/qingji/app/ui/screen/HomeCards.kt")
+        assertTrue(homeCards.contains("guideAnchor(\"home_remaining\")"))
+        // 首页锚点挂在今日剩余卡上，营养素/饮水行在其后，不在锚内
+        assertTrue(homeCards.indexOf("home_remaining") < homeCards.indexOf("NutrientSection("))
+        val homeScreen = src("src/main/java/com/qingji/app/ui/screen/HomeScreen.kt")
+        assertFalse(homeScreen.contains("home_remaining"))
+        // AiChat 候选锚点只圈第一张候选卡，不圈整页列表
+        val chatList = src("src/main/java/com/qingji/app/ui/screen/aichat/ChatMessageList.kt")
+        assertTrue(chatList.contains("firstProposalGroupId"))
+        val chatScreen = src("src/main/java/com/qingji/app/ui/screen/AiChatScreen.kt")
+        assertFalse(chatScreen.contains("ai_chat_candidate"))
+    }
+
+    @Test
+    fun `一步没展示不标完成重播nonce不被标记挡`() {
+        assertFalse(GuideStateMachine.shouldMarkCompleted(0, userDismissed = false))
+        assertTrue(GuideStateMachine.shouldMarkCompleted(0, userDismissed = true))
+        assertTrue(GuideStateMachine.shouldMarkCompleted(1, userDismissed = false))
+        GuideReplayRequests.request(GuideId.AI_CONFIG)
+        assertTrue(GuideReplayRequests.hasPending(GuideId.AI_CONFIG))
+        GuideReplayRequests.consume(GuideId.AI_CONFIG)
+        assertFalse(GuideReplayRequests.hasPending(GuideId.AI_CONFIG))
+        GuideReplayRequests.request(GuideId.AI_CONFIG)
+        assertTrue(GuideReplayRequests.hasPending(GuideId.AI_CONFIG))
+        GuideReplayRequests.consume(GuideId.AI_CONFIG)
+    }
+
+    @Test
+    fun `AiConfig锚点对准添加按钮Key输入测试保存且有prepare`() {
+        val steps = GuideCatalog.steps.getValue(GuideId.AI_CONFIG)
+        assertEquals(
+            listOf("ai_config_add", "ai_config_key", "ai_config_test_save"),
+            steps.map { it.anchor }
+        )
+        val screen = src("src/main/java/com/qingji/app/ui/screen/AiConfigScreen.kt")
+        assertTrue(screen.contains("RegisterGuidePrepare(GuideId.AI_CONFIG)"))
+        assertTrue(screen.contains("guideAnchor(\"ai_config_test_save\")"))
+        assertFalse(screen.contains("ai_config_voice"))
+        // prepare 只在表单未开时展开，不冲用户已填内容
+        assertTrue(screen.contains("if (editing == null && !isNew) openEditor(null, true)"))
+        val guide = src("src/main/java/com/qingji/app/ui/guide/SpotlightGuide.kt")
+        assertTrue(guide.contains("GuidePrepare.run(guideId, anchor)"))
+        // 锚点表不用 snapshot，避免滚动逐帧重组宿主
+        assertFalse(guide.contains("mutableStateMapOf<String, Rect>"))
+    }
+
+    @Test
+    fun `三步引导已删聚光不再让路onboarding保留`() {
+        val root = src("src/main/java/com/qingji/app/ui/navigation/QingJiAppRoot.kt")
+        assertFalse(root.contains("Guide3Step"))
+        assertTrue(root.contains("SpotlightGuideHost"))
+        val store = src("src/main/java/com/qingji/app/data/prefs/SettingsStore.kt")
+        assertFalse(store.contains("GUIDE_3STEP"))
+        assertTrue(store.contains("ONBOARDING_DONE"))
+        assertTrue(store.contains("completeOnboarding"))
     }
 }

@@ -5,33 +5,38 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** 引导归类：设置页只留「引导设置」一个入口（无分组小字），四项收进引导列表页。 */
+/** 引导归类：只留聚光重看（全部 + API 单条），三步引导与静态说明页已删。 */
 class SettingsGuideGroupTest {
     private val screen = File(
         "src/main/java/com/qingji/app/ui/screen/SettingsScreen.kt"
     ).readText()
 
     @Test
-    fun singleGuideEntryOpensGuideListWithFourEntries() {
-        // 设置页顶部只有一个入口，且在设置分类之前；不再有「新手引导」分组标题挤占位置。
+    fun singleGuideEntryOpensGuideListWithOnlySpotlightReplay() {
         val entry = screen.indexOf("引导设置")
         val categories = screen.indexOf("设置分类")
         assertTrue(entry in 0 until categories)
         assertFalse(screen.contains("新手引导"))
         assertTrue(screen.contains("DialogKind.GUIDE_LIST"))
-        // 四项都在引导列表页里。
         val list = screen.indexOf("DialogKind.GUIDE_LIST ->")
         assertTrue(list > categories)
-        val listBlock = screen.substring(list, screen.indexOf("DialogKind.GUIDE ->"))
-        assertTrue(listBlock.contains("首次引导重看"))
+        val listBlock = screen.substring(list, screen.indexOf("else -> Unit", list))
         assertTrue(listBlock.contains("API 填写引导"))
-        assertTrue(listBlock.contains("健康同步说明"))
-        assertTrue(listBlock.contains("记录方式"))
-        assertTrue(screen.contains("Guide3StepCard"))
-        // Spotlight：API 引导清单条完成标记，另有重看全部页面引导入口。
         assertTrue(listBlock.contains("重看全部页面引导"))
+        // 三步引导、健康同步说明、记录方式静态页入口全删
+        assertFalse(listBlock.contains("首次引导重看"))
+        assertFalse(listBlock.contains("健康同步说明"))
+        assertFalse(screen.contains("Guide3StepCard"))
+        assertFalse(screen.contains("DialogKind.GUIDE_HEALTH"))
+        assertFalse(screen.contains("DialogKind.GUIDE_RECORD"))
+        assertFalse(screen.contains("DialogKind.GUIDE ->"))
+        // API 重播走显式 nonce + 清标记，不靠标记竞态
+        assertTrue(listBlock.contains("GuideReplayRequests.request"))
         assertTrue(screen.contains("resetGuide(context, \"ai_config\")"))
         assertTrue(screen.contains("resetGuides(context)"))
         assertFalse(screen.contains("使用指南"))
+        // 健康同步内容压缩并入同步开关说明，健康数据中心入口保留
+        assertTrue(screen.contains("打开 App 自动同步一次"))
+        assertTrue(screen.contains("健康数据中心"))
     }
 }

@@ -1,6 +1,5 @@
 package com.qingji.app.ui.screen
 
-import com.qingji.app.ui.guide.guideAnchor
 import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 
 import com.qingji.app.ui.theme.QingJiChevronDown
@@ -545,7 +544,6 @@ fun HomeScreen(
         // ---------- 今日剩余（热量卡）+ 营养素卡 + 水杯卡，三者分开 ----------
         // 卡片依次浮上来（每张错开 45ms），比整页「啪」一下出现柔和得多
         AppearItem(index = 0) {
-        Box(Modifier.guideAnchor("home_remaining")) {
         TodaySummaryCard(
             state = state,
             waterGoal = settings.waterGoalMl,
@@ -568,7 +566,6 @@ fun HomeScreen(
             onOpenFasting = { onOpenFasting() },
             onOpenTodayData = { showTodayData = true }
         )
-        }
         }
 
         Spacer(Modifier.height(com.qingji.app.ui.theme.Dimens.Gap))

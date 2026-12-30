@@ -1,6 +1,10 @@
 package com.qingji.app.ui.screen
 
+import com.qingji.app.ui.guide.GuideId
+import com.qingji.app.ui.guide.GuideReplayRequests
+import com.qingji.app.ui.guide.RegisterGuidePrepare
 import com.qingji.app.ui.guide.guideAnchor
+import com.qingji.app.ui.guide.scrollToGuideAnchor
 import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 
 import android.widget.Toast
@@ -37,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -162,6 +167,9 @@ fun AiConfigScreen(
     var pendingSpeechIntercept by remember { mutableStateOf(false) }
     // 填写引导走 Spotlight 聚光（根层按路由触发），页内只留重看入口。
     val guideScope = scope
+    val guideScrollState = rememberScrollState()
+    val guideDensity = LocalDensity.current
+    }
 
     // 表单状态
     var displayName by remember { mutableStateOf("") }
@@ -207,6 +215,22 @@ fun AiConfigScreen(
         isError = false
         isTesting = false
     }
+
+    // 聚光 prepare（2026-12-30 mulin 录屏）：添加按钮常在已保存服务
+    // 列表下方折叠外、Key/测试保存要先展开表单——不准备就等不到锚点，
+    // 旧版跳步吞掉第一步。展开只在表单未开时做，绝不冲掉用户已填内容；
+    // 展开后等锚点注册再滚动，坐标由宿主稳定门控复测。
+    RegisterGuidePrepare(GuideId.AI_CONFIG) { anchor ->
+        val topOffsetPx = with(guideDensity) { 120.dp.toPx() }
+        when (anchor) {
+            "ai_config_add" ->
+                scrollToGuideAnchor(guideScrollState, anchor, topOffsetPx)
+            "ai_config_key", "ai_config_test_save" -> {
+                if (editing == null && !isNew) openEditor(null, true)
+                scrollToGuideAnchor(guideScrollState, anchor, topOffsetPx)
+            }
+            else -> false
+        }
 
     fun applyPreset(p: Preset, overwriteModels: Boolean) {
         provider = p.key(); baseUrl = p.baseUrl; presetHint = p.hint
@@ -267,13 +291,12 @@ fun AiConfigScreen(
         PageTopBar(title = sNow("AI 服务配置"), onBack = onBack)
 
         Column(
-            modifier = Modifier.fillMaxSize().qingJiVerticalScrollWithEdgeFade().padding(horizontal = 16.dp)
+            modifier = Modifier.fillMaxSize().qingJiVerticalScrollWithEdgeFade(guideScrollState).padding(horizontal = 16.dp)
         ) {
             Spacer(Modifier.height(14.dp))
             HintBox(
                 text = sNow("可保存多个服务（如公益站 A/B）。切换只改当前使用的服务，") +
                     sNow("每个服务各自记住地址、模型和加密 Key；Key 不进数据库和备份。"),
-                modifier = Modifier.guideAnchor("ai_config_key")
             )
             Spacer(Modifier.height(12.dp))
 
@@ -373,8 +396,10 @@ fun AiConfigScreen(
             PrimaryButton(text = sNow("添加 AI 服务"), onClick = { openEditor(null, true) }, modifier = Modifier.guideAnchor("ai_config_add"))
             Spacer(Modifier.height(6.dp))
             Text(sNow("不知道 Key 怎么填？看填写引导"), fontSize = 13.sp, color = QingJiGreenDark,
-                modifier = Modifier.guideAnchor("ai_config_voice").clip(RoundedCornerShape(8.dp))
+                modifier = Modifier.clip(RoundedCornerShape(8.dp))
                     .clickable {
+                        // 显式重播请求：宿主已在场也能重新拉起，不靠清标记竞态
+                        GuideReplayRequests.request(GuideId.AI_CONFIG)
                         guideScope.launch {
                             com.qingji.app.data.prefs.SettingsStore.resetGuide(context, "ai_config")
                         }
@@ -454,6 +479,7 @@ fun AiConfigScreen(
                     Text(s(caps.summary), fontSize = 12.sp, color = QingJiGreenDark)
                     Spacer(Modifier.height(10.dp))
                     LabeledTextField(
+                        modifier = Modifier.guideAnchor("ai_config_key"),
                         label = if (hasKeyInForm) sNow("API Key（已保存，留空表示不改）") else "API Key",
                         value = keyInput, onValueChange = { keyInput = it },
                         hint = if (hasKeyInForm) "••••••••••••••••" else "sk-...",
@@ -536,7 +562,10 @@ fun AiConfigScreen(
                     Text(sNow("思考型模型（如 GLM）识图较慢，超时建议 120 秒；低于 90 秒按 90 秒生效。文本和视觉模型要分别测试。"),
                         fontSize = 12.sp, color = TextSecondary)
                     Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.guideAnchor("ai_config_test_save")
+                    ) {
                         Box(
                             modifier = Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
                                 .background(CardWhite).clickable(enabled = !isTesting) {

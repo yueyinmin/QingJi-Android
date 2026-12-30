@@ -140,7 +140,7 @@ private enum class DialogKind {
     CAT_THEME, CAT_HOME_LAYOUT, CAT_NAVIGATION, CAT_MOTION,
     // 具体设置弹层
     PRIVACY, RECOGNITION, REMINDERS,
-    UI_LANG, TIMEZONE, UNIT_LIST, UNIT, WEEK_START, CACHE, ICON, GUIDE_LIST, GUIDE, GUIDE_HEALTH, GUIDE_RECORD,
+    UI_LANG, TIMEZONE, UNIT_LIST, UNIT, WEEK_START, CACHE, ICON, GUIDE_LIST,
     PROGRESS_STYLE, PORTION_CALIBRATION, QUICK_ACTIONS, CUSTOM_BACKGROUND, VOICE, DIAGNOSTIC
 }
 
@@ -409,17 +409,11 @@ fun SettingsScreen(
         // 「关于轻记」与「隐私与安全」都从 categoryRows 取，搜索入口与分类落地页保持一致。
         // 分类卡本身已在上方 categories.forEach 注册，这里只补行级入口。
         addRows(DialogKind.CAT_ABOUT, s("关于轻记"))
-        // 引导设置：设置页只留一个入口，四项在引导列表页里，都可搜到。
+        // 引导设置：只留聚光重看（全部 + API 单条），三步引导与静态说明页已删。
         add(SettingIndexItem("guide_settings", s("引导设置"), listOf("新手", "引导"), s("引导设置"), "",
             EntryDest.Dlg(DialogKind.GUIDE_LIST)))
-        add(SettingIndexItem("guide_first", s("首次引导重看"), listOf("新手", "引导", "三步"), s("引导设置"), "",
-            EntryDest.Dlg(DialogKind.GUIDE)))
         add(SettingIndexItem("guide_api", s("API 填写引导"), listOf("api", "key", "密钥", "填写"), s("引导设置"), "",
-            EntryDest.Page(PageRoute.AI_CONFIG)))
-        add(SettingIndexItem("guide_health", s("健康同步说明"), listOf("同步", "手表", "下拉"), s("引导设置"), "",
-            EntryDest.Dlg(DialogKind.GUIDE_HEALTH)))
-        add(SettingIndexItem("guide_record", s("记录方式"), listOf("拍照", "语音", "文字", "食物库"), s("引导设置"), "",
-            EntryDest.Dlg(DialogKind.GUIDE_RECORD)))
+            EntryDest.Dlg(DialogKind.GUIDE_LIST)))
         // 单位：一个入口进列表页，重量/每周开始两项都可搜到。
         add(SettingIndexItem("voice_settings", s("语音"), listOf("语音", "识别", "原生"),
             s("通用设置"), "", EntryDest.Dlg(DialogKind.VOICE)))
@@ -634,7 +628,7 @@ fun SettingsScreen(
                     ToggleItem(s("AI 分析按钮"), "", settings.showAiAnalysis) { vm.setShowAiAnalysis(it) },
                     ToggleItem(s("饮水卡"), "", settings.showWaterCard) { vm.setShowWaterCard(it) },
                     ToggleItem(s("悬浮快捷按钮"), "", settings.showQuickButtons) { vm.setShowQuickButtons(it) },
-                    ToggleItem(s("下拉同步 Health Connect"), s("头像层展开后再下拉同步"), settings.showWatchSyncButton) { vm.setShowWatchSyncButton(it) },
+                    ToggleItem(s("下拉同步 Health Connect"), s("打开 App 自动同步一次，头像层展开后再下拉也可手动同步；数据来自 Health Connect，未授权先去健康数据中心授权并选择数据"), settings.showWatchSyncButton) { vm.setShowWatchSyncButton(it) },
                     ToggleItem(s("本周小结"), s("进展页近 7 天一句话小结"), settings.showWeeklySummary) { vm.setShowWeeklySummary(it) },
                     ToggleItem(s("每餐营养素比例"), s("餐次卡底部比例条"), settings.showMealMacro) { vm.setShowMealMacro(it) }
                 ),
@@ -1199,7 +1193,7 @@ fun SettingsScreen(
             }
 
             DialogKind.GUIDE_LIST -> {
-                // 引导列表页：四项引导归到一列，设置页只留「引导设置」入口。
+                // 引导列表页：只留聚光重看全部与 API 单条重播（2026-12-30 mulin 定）。
                 Column(
                     modifier = Modifier.fillMaxSize().background(ScreenBackground)
                         .padding(horizontal = 12.dp)
@@ -1220,12 +1214,12 @@ fun SettingsScreen(
                     }
                     Spacer(Modifier.height(10.dp))
                     SettingsCard {
-                        SettingIconRow(s("首次引导重看"), Icons.Filled.Explore, SettingsIconPink) {
-                            dialog = DialogKind.GUIDE
-                        }
-                        RowDivider()
                         SettingIconRow(s("API 填写引导"), Icons.Filled.SmartToy, SettingsIconCyanSafe) {
-                            // 清这一条聚光完成标记，配置页打开即重播。
+                            // 显式重播请求先行、清标记随后：不靠标记回灌竞态，
+                            // 上一轮完成标记异步落盘也挡不住这次重播。
+                            com.qingji.app.ui.guide.GuideReplayRequests.request(
+                                com.qingji.app.ui.guide.GuideId.AI_CONFIG
+                            )
                             scope.launch {
                                 com.qingji.app.data.prefs.SettingsStore.resetGuide(context, "ai_config")
                                 onOpenAiConfig()
@@ -1244,49 +1238,9 @@ fun SettingsScreen(
                                 ).show()
                             }
                         }
-                        RowDivider()
-                        SettingIconRow(s("健康同步说明"), Icons.Filled.MonitorHeart, SettingsIconGreen) {
-                            dialog = DialogKind.GUIDE_HEALTH
-                        }
-                        RowDivider()
-                        SettingIconRow(s("记录方式"), Icons.Filled.Restaurant, SettingsIconOrange) {
-                            dialog = DialogKind.GUIDE_RECORD
-                        }
                     }
                 }
             }
-
-            DialogKind.GUIDE -> {
-                // 设置重看：只展示，不改首次引导状态。
-                var guideStep by remember { mutableStateOf(0) }
-                Column(
-                    modifier = Modifier.fillMaxSize().background(ScreenBackground)
-                        .padding(horizontal = 16.dp, vertical = 24.dp)
-                ) {
-                    Text(s("三步引导"), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                    Spacer(Modifier.height(16.dp))
-                    com.qingji.app.ui.components.Guide3StepCard(
-                        step = guideStep,
-                        onStepChange = { guideStep = it },
-                        onSkip = { dialog = DialogKind.GUIDE_LIST },
-                        onFinish = { dialog = DialogKind.GUIDE_LIST }
-                    )
-                }
-            }
-
-            DialogKind.GUIDE_HEALTH -> InfoDetailPage(
-                title = s("健康同步说明"),
-                body = s("打开 App 会自动同步一次健康数据，首页下拉也能手动同步，同步完底部会提示。数据来自 Health Connect，可来自手表、手机或其他健康 App，不一定是手表。还没授权时，先去健康数据中心授权并选择要同步的数据。"),
-                actionText = s("去健康数据中心"),
-                onAction = { dialog = null; onOpenHealthData() },
-                onBack = { dialog = DialogKind.GUIDE_LIST }, useSheet = false
-            )
-
-            DialogKind.GUIDE_RECORD -> InfoDetailPage(
-                title = s("记录方式"),
-                body = s("四种记法：拍照识别、打字描述、语音说一句、食物库选现成的。AI 只生成候选卡，你确认后才写入记录；没确认的不计入统计。"),
-                onBack = { dialog = DialogKind.GUIDE_LIST }, useSheet = false
-            )
 
             else -> Unit
         }

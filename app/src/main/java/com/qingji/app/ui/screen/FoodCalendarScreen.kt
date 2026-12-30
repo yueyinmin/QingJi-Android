@@ -1,6 +1,5 @@
 package com.qingji.app.ui.screen
 
-import com.qingji.app.ui.guide.guideAnchor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -39,7 +38,6 @@ fun FoodCalendarScreen(
     ) {
         PageTopBar(title = s("饮食日历"), onBack = onBack)
         Spacer(Modifier.height(8.dp))
-        androidx.compose.foundation.layout.Box(Modifier.guideAnchor("food_calendar_grid")) {
         FoodCalendarContent(
             month = month,
             monthLogs = monthLogs,
@@ -48,6 +46,5 @@ fun FoodCalendarScreen(
             onOpenReceipt = onOpenReceipt,
             gravityPile = { FoodGravityPile(logs = recentLogs, visible = true) }
         )
-        }
     }
 }

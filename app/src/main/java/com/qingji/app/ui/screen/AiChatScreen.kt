@@ -657,7 +657,7 @@ fun AiChatScreen(
             listState = listState,
             onLoadOlder = { vm.loadOlderMessages() },
             onRetry = { messageId -> vm.retryFrom(messageId) },
-            modifier = Modifier.fillMaxSize().zIndex(0f).guideAnchor("ai_chat_candidate")
+            modifier = Modifier.fillMaxSize().zIndex(0f)
                 .aiChatMessageTopFade(density.fontScale),
             // 底部留白 = 输入区高度 + 键盘多出导航栏的部分 + 间距：
             // 键盘弹起时逐帧长高，最后一项（含快捷胶囊）能完整滚到

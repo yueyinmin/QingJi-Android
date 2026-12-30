@@ -348,7 +348,7 @@ fun OnboardingScreen(
 
 @Composable
 private fun WelcomePage() {
-    // 首屏结构：品牌标题 → 产品视觉预览 → 三步引导。
+    // 首屏结构：品牌标题 → 产品视觉预览 → 接下来三步说明。
     // 视觉预览全部是真 Compose 组件（不是一张整页图），点不动但和真界面同源，
     // 所以配色、圆角、字号天然跟后面四页一致。
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -378,7 +378,7 @@ private fun WelcomePage() {
 
         Spacer(Modifier.height(20.dp))
 
-        // ---------- 3. 三步引导 ----------
+        // ---------- 3. 接下来三步说明（onboarding 本体，非已删的三步浮卡引导） ----------
         Text(text = s("接下来，只需要三步"), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
         Spacer(Modifier.height(10.dp))
         val steps = listOf(

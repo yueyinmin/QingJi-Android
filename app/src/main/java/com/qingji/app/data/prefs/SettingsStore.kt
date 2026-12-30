@@ -169,8 +169,6 @@ object SettingsKeys {
      * 首次判定把当时已解锁的全部记为已庆祝、不弹窗，避免老用户升级后被历史成就连环弹。
      */
     val ACHIEVEMENT_CELEBRATED_IDS = stringPreferencesKey("achievement_celebrated_ids")
-    /** QJ-ONBOARDING-3STEP-V1 三步引导状态；键不存在=老用户，不自动弹。 */
-    val GUIDE_3STEP_STATE = stringPreferencesKey("guide_3step_state")
     /** AI 服务配置页填写引导是否看过（首次进入自动展示，可跳过，页内可重看） */
     val AI_CONFIG_GUIDE_SEEN = booleanPreferencesKey("ai_config_guide_seen")
     val COMPLETED_GUIDES = stringPreferencesKey("completed_guides")
@@ -382,8 +380,6 @@ data class QingJiSettings(
     val aiActiveProviderId: Int = 0,
     /** 已庆祝成就 id 串；null = 还没种子（与空串「种子过、当时一枚没解锁」严格区分）。 */
     val achievementCelebratedIds: String? = null,
-    /** 三步引导状态；null=老用户未武装，不自动弹，只可设置重看。 */
-    val guide3StepState: String? = null,
     /** AI 配置填写引导是否看过；老用户升级后首次进配置页也会看到一次，可跳过。 */
     val aiConfigGuideSeen: Boolean = false,
     /** Spotlight 已完成引导 id 集合；与 onboardingDone/版本更新标记完全独立。 */
@@ -567,7 +563,6 @@ object SettingsStore {
                     fastingPlanEndedUntil = p[SettingsKeys.FASTING_PLAN_ENDED_UNTIL] ?: 0L,
                     aiActiveProviderId = p[SettingsKeys.AI_ACTIVE_PROVIDER_ID] ?: 0,
                     achievementCelebratedIds = p[SettingsKeys.ACHIEVEMENT_CELEBRATED_IDS],
-                    guide3StepState = p[SettingsKeys.GUIDE_3STEP_STATE],
                     aiConfigGuideSeen = p[SettingsKeys.AI_CONFIG_GUIDE_SEEN] ?: false,
                     completedGuides = (p[SettingsKeys.COMPLETED_GUIDES]
                         ?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
@@ -682,13 +677,10 @@ object SettingsStore {
         }
     }
 
-    /** 首次设置完成：开闸 + 武装三步引导，单次 edit 原子写入。 */
+    /** 首次设置完成：只开 onboarding 闸（聚光引导完成集独立，不在此武装）。 */
     suspend fun completeOnboarding(context: Context) {
         context.settingsDataStore.edit { p ->
             p[SettingsKeys.ONBOARDING_DONE] = true
-            if (p[SettingsKeys.GUIDE_3STEP_STATE] == null) {
-                p[SettingsKeys.GUIDE_3STEP_STATE] = com.qingji.app.domain.Guide3StepRules.PENDING
-            }
         }
     }
 

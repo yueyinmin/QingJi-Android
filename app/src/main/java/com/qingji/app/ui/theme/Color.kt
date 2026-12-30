@@ -340,6 +340,13 @@ val SurfaceFloating: Color
     get() = palette.surface.copy(alpha = functionalAlpha)
 /** 居中弹窗背景：始终不透明，不透下面界面（卡片透明度不影响弹窗）。 */
 val SurfaceDialog: Color get() = palette.surfaceDialog.copy(alpha = 1f)
+/**
+ * 聚光引导说明卡背景（2026-12-30 mulin 真机：不要玻璃质感、直接白色）。
+ * 浅色纯白、深色实心深色，alpha 恒 1，不吃卡片透明度/毛玻璃，
+ * 否则底下文字透出来可读性差（旧版误用 CardWhite）。
+ */
+val SurfaceGuideCard: Color
+    get() = if (QingJiThemeState.darkMode) palette.surfaceDialog.copy(alpha = 1f) else Color.White
 /** 底部弹层背景：始终不透明，不透下面界面（卡片透明度不影响抽屉）。 */
 val SurfaceSheet: Color get() = palette.surfaceSheet.copy(alpha = 1f)
 
