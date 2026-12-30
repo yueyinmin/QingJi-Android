@@ -8,7 +8,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.changedToUpOrCanceled
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -292,7 +291,7 @@ internal fun PhotoIndicatorScrubber(
                         val down = awaitFirstDown()
                         onScrub(indicatorPageForX(down.position.x, size.width.toFloat(), count))
                         var change = down
-                        while (!change.changedToUpOrCanceled()) {
+                        while (change.pressed) {
                             val event = awaitPointerEvent()
                             change = event.changes.firstOrNull() ?: break
                             if (change.pressed) {
