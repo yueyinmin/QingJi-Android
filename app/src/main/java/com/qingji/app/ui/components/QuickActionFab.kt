@@ -103,8 +103,8 @@ import kotlinx.coroutines.launch
  * - 展开态长按任意一颗，整列可上下左右自由拖动（官方
  *   detectDragGesturesAfterLongPress，不手搓手势），松手停在原地；
  *   拖到左/右边缘松手，收成贴边竖条，不再是小球/小方块。
- *   竖条齐屏边灰色半透明细条 14x72dp、内侧圆角加深灰凹槽
- *   （2026-12-27 mulin：白点丑，改灰色竖条）、内拖跟手；
+ *   竖条齐屏边细条 14x72dp、内侧圆角加中央凹槽，配色按深浅模式
+ *   与展开菜单同套（2026-12-30 mulin：浅色固定中灰块怪，改白系）、内拖跟手；
  *   触摸区向内扩到 36dp 好点按，并给触摸区登记官方
  *   Modifier.systemGestureExclusion()——Android 官方给贴边元素
  *   的解法，把这块矩形从系统返回手势里排除（系统上限竖向
@@ -222,8 +222,8 @@ fun QuickActionColumn(
         narrow -> 24.dp
         else -> 28.dp
     }
-    // 收起的侧边栏竖条：齐屏边灰色半透明细条 14x72dp、只内侧
-    // 两角圆角、中央深灰凹槽（2026-12-27 mulin：白点丑改灰条）。
+    // 收起的侧边栏竖条：齐屏边细条 14x72dp、只内侧两角圆角、
+    // 中央凹槽；配色 SurfaceFloatingTab 按深浅选，不加白点箭头。
     // 触摸区向内扩到 36dp 好点按/拖出，
     // 并登记 systemGestureExclusion 避系统返回。紧凑排同比例略小。
     val tabVisibleWidth = if (compact) 12.dp else 14.dp
@@ -672,6 +672,7 @@ fun QuickActionColumn(
                     } else {
                         RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp)
                     }
+                    val tabColors = com.qingji.app.ui.theme.SurfaceFloatingTab
                     Box(
                         modifier = Modifier
                             .size(width = tabTouchWidth, height = tabHeight)
@@ -791,20 +792,21 @@ fun QuickActionColumn(
                                 }
                                 .width(tabVisibleWidth)
                                 .height(tabHeight)
-                                .shadow(elevation = 3.dp, shape = tabShape)
+                                .shadow(elevation = 2.dp, shape = tabShape)
                                 .clip(tabShape)
-                                // 灰色半透明竖条（2026-12-27 mulin：
-                                // 白点丑、深黑条也重，改中灰）
-                                .background(Color(0xB36E7681)),
+                                // 深浅适配：浅色白系半透、深色深色系，
+                                // 细边保证壁纸下可读（展开菜单同套）
+                                .background(tabColors.background)
+                                .border(1.dp, tabColors.border, tabShape),
                             contentAlignment = Alignment.Center
                         ) {
-                            // 中央深灰凹槽示意可拖，不再用白点
+                            // 中央凹槽示意可拖，不用白点/箭头
                             Box(
                                 modifier = Modifier
                                     .width(3.dp)
                                     .height(28.dp)
                                     .clip(RoundedCornerShape(2.dp))
-                                    .background(Color(0x59000000))
+                                    .background(tabColors.groove)
                             )
                         }
                     }

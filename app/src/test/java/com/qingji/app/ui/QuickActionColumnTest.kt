@@ -1,5 +1,7 @@
 package com.qingji.app.ui
 
+import com.qingji.app.ui.theme.floatingTabColors
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -110,9 +112,13 @@ class QuickActionColumnTest {
         assertTrue(fab.contains("detectDragGesturesAfterLongPress"))
         assertTrue(fab.contains("detectDragGestures("))
         assertFalse(fab.contains("Icons.Outlined.Add"))
-        // 灰色半透明齐边竖条 + 深灰凹槽（2026-12-27 mulin：白点丑改灰条）
-        assertTrue(fab.contains("Color(0xB36E7681)"))
-        assertFalse(fab.contains("Color.White"))
+        // 竖条配色按深浅适配（2026-12-30 mulin：浅色固定中灰块怪），
+        // 不再固定中灰；形态不变、无白点箭头
+        assertFalse(fab.contains("Color(0xB36E7681)"))
+        assertTrue(fab.contains("SurfaceFloatingTab"))
+        assertTrue(fab.contains("tabColors.background"))
+        assertTrue(fab.contains("tabColors.border"))
+        assertTrue(fab.contains("tabColors.groove"))
         assertTrue(fab.contains("tabPull.snapTo(pullTarget)"))
         assertFalse(fab.contains("anchoredDraggable"))
         assertFalse(fab.contains("Orientation.Horizontal"))
@@ -204,5 +210,23 @@ class QuickActionColumnTest {
         assertTrue(fab.contains("settings.floatingQuickXPercent >= 0"))
         assertTrue(settingsStore.contains("FLOATING_QUICK_X_PERCENT"))
         assertTrue(settingsStore.contains("floatingQuickXPercent: Int = -1"))
+    }
+
+    @Test
+    fun `竖条配色浅色白系深色深色系`() {
+        val light = floatingTabColors(dark = false)
+        // 浅色：白系半透底、深色细边与凹槽，壁纸下可读
+        assertTrue(light.background.red > 0.95f)
+        assertTrue(light.background.alpha in 0.85f..1f)
+        assertTrue(light.border.red < 0.3f)
+        assertTrue(light.groove.red < 0.3f)
+        val dark = floatingTabColors(dark = true)
+        // 深色：深色系底、浅细边与凹槽
+        assertTrue(dark.background.red < 0.25f)
+        assertTrue(dark.background.alpha in 0.85f..1f)
+        assertTrue(dark.border.red > 0.9f)
+        assertTrue(dark.groove.red > 0.9f)
+        // 不再是固定中灰
+        assertFalse(light.background.red in 0.35f..0.55f)
     }
 }

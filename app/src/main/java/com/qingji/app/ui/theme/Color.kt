@@ -338,6 +338,30 @@ val SurfaceNavigation: Color
 /** 悬浮按钮 / AI 输入栏 / 搜索栏背景：功能层，下限见 functionalAlpha。 */
 val SurfaceFloating: Color
     get() = palette.surface.copy(alpha = functionalAlpha)
+/**
+ * 悬浮侧边栏收起竖条配色（2026-12-30 mulin：浅色模式固定中灰块很怪）。
+ * 与展开菜单同套功能层口径按深浅选：浅色白系半透+深色细边/凹槽，
+ * 深色深色系+浅细边/凹槽；壁纸下靠细边+轻阴影分层，不再固定灰。
+ * 形态（齐边竖条/长按贴边/避系统返回）不在此列，不随配色变。
+ */
+data class FloatingTabColors(val background: Color, val border: Color, val groove: Color)
+
+fun floatingTabColors(dark: Boolean): FloatingTabColors = if (dark) {
+    FloatingTabColors(
+        background = Dark.CardElevated.copy(alpha = 0.94f),
+        border = Color.White.copy(alpha = 0.16f),
+        groove = Color.White.copy(alpha = 0.32f)
+    )
+} else {
+    FloatingTabColors(
+        background = Color.White.copy(alpha = 0.94f),
+        border = Color(0xFF263B33).copy(alpha = 0.14f),
+        groove = Color(0xFF263B33).copy(alpha = 0.30f)
+    )
+}
+
+val SurfaceFloatingTab: FloatingTabColors get() = floatingTabColors(QingJiThemeState.darkMode)
+
 /** 居中弹窗背景：始终不透明，不透下面界面（卡片透明度不影响弹窗）。 */
 val SurfaceDialog: Color get() = palette.surfaceDialog.copy(alpha = 1f)
 /**

@@ -231,6 +231,7 @@ fun AiConfigScreen(
             }
             else -> false
         }
+    }
 
     fun applyPreset(p: Preset, overwriteModels: Boolean) {
         provider = p.key(); baseUrl = p.baseUrl; presetHint = p.hint
