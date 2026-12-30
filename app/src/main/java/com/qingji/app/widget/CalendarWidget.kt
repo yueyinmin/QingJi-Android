@@ -19,7 +19,6 @@ import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.update
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.background
 import androidx.glance.currentState
@@ -115,7 +114,7 @@ internal object CalendarWidgetCache {
     fun clear() { entry = null }
 }
 
-private data class CalendarLoaded(
+internal data class CalendarLoaded(
     val labelsByDate: Map<LocalDate, List<String>>,
     val failed: Boolean
 )
