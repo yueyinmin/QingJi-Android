@@ -57,7 +57,7 @@ class RoomLocalHealthSource(context: Context) : LocalHealthSource {
     override suspend fun sleep(from: LocalDate, to: LocalDate): List<LocalSleepPoint> =
         withContext(Dispatchers.IO) {
             sleep.observeRange(from, to).first().map {
-                LocalSleepPoint(it.date, it.durationMinutes, it.napMinutes)
+                LocalSleepPoint(it.date, it.durationMinutes, it.napMinutes, it.sourceType)
             }
         }
 

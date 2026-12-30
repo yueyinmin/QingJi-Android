@@ -62,7 +62,9 @@ data class LocalWaterPoint(val date: LocalDate, val ml: Int)
 data class LocalSleepPoint(
     val date: LocalDate,
     val durationMinutes: Int,
-    val napMinutes: Int = 0
+    val napMinutes: Int = 0,
+    /** MANUAL / HEALTH_CONNECT：同日手动优先，不与同步双计。 */
+    val sourceType: String = "MANUAL"
 )
 
 data class LocalSessionPoint(
