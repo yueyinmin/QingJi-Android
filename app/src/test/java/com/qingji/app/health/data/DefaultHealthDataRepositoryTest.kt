@@ -66,7 +66,8 @@ class DefaultHealthDataRepositoryTest {
         value: Double,
         source: String = "com.oppo.health",
         start: Long = date.atStartOfDay(zone).toInstant().toEpochMilli(),
-        end: Long = start + 60_000,
+        // 睡眠段跨度须与实际分钟同量级（合并按区间封顶防重叠双计），其余类型 1 分钟占位
+        end: Long = start + if (type == HealthConnectDataTypes.SLEEP) (value * 60_000).toLong() else 60_000,
         importedAt: Long = 1,
         index: Int = 0,
         deleted: Boolean = false
