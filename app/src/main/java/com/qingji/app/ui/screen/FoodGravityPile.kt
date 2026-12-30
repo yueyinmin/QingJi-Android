@@ -23,7 +23,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
@@ -252,26 +251,23 @@ fun FoodGravityPile(
 private fun GravityPileBox(items: List<FoodLog>, active: Boolean, dropIn: Boolean = true) {
     val context = LocalContext.current
     val density = LocalDensity.current
-    var gravity by remember { mutableStateOf(0f to 900f) }
-    var hasSensor by remember { mutableStateOf(false) }
+    // 重力是非状态持有者：传感器高频写入不触发重组，帧循环直接读。
+    // 旧版 gravity 是 mutableStateOf，倾斜时整盒逐帧重组 24 张贴纸。
+    val gravityHolder = remember { floatArrayOf(0f, 900f) }
 
     DisposableEffect(active) {
         if (!active) return@DisposableEffect onDispose { }
         val manager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         val sensor = manager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-        hasSensor = sensor != null
         if (manager == null || sensor == null) return@DisposableEffect onDispose { }
         var smoothX = 0f
         var smoothY = 9.8f
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
-                // 低通滤波防抖；加速度计 x 向右为正、贴纸往左滑，取反
                 smoothX += (event.values[0] - smoothX) * 0.18f
                 smoothY += (event.values[1] - smoothY) * 0.18f
-                val next = (-smoothX * 210f) to (smoothY * 210f)
-                if (kotlin.math.abs(next.first - gravity.first) > 40f ||
-                    kotlin.math.abs(next.second - gravity.second) > 40f
-                ) gravity = next
+                gravityHolder[0] = -smoothX * 210f
+                gravityHolder[1] = smoothY * 210f
             }
 
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
@@ -292,55 +288,62 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean, dropIn: Boolea
         val heightPx = with(density) { pileHeightDp.dp.toPx() }
         val radiusPx = with(density) { (itemSizeDp * GRAVITY_PILE_COLLISION_RADIUS_FRACTION).dp.toPx() }
         val renderRadiusPx = with(density) { (itemSizeDp / 2).dp.toPx() }
-        // 每次重新可见都重建物理世界：贴纸重新从堆顶掉入弹跳，
-        // 不停在上次堆稳的位置（层常驻、只靠 visible 信号重播）。
         // 不因离屏/回前台重建世界重掉：保留静态快照，恢复时续跑。
         val pileWorld = remember(items.map { it.id }, widthPx, dropIn) {
             GravityPileWorld(widthPx, heightPx, radiusPx, items.size, dropIn = dropIn)
         }
-        var frame by remember { mutableStateOf(0L) }
-        val gravityBucket = (gravity.first / 250f).roundToInt() to (gravity.second / 250f).roundToInt()
-        LaunchedEffect(active, pileWorld, gravityBucket) {
-            // 无加速度计时也跑帧循环（默认向下重力）：掉入动画照常播，
-            // 只是不能倾斜滑动；旧版无传感器直接静态，掉入版会卡在堆顶。
+        // 位置/转角快照：只在 offset/graphicsLayer 的布局与绘制阶段读取，
+        // 物理帧只失效布局不重组贴纸内容（旧版 frame 状态在组合期读取，
+        // 30fps 整盒重组 + 逐张 File.exists，越堆越卡）。
+        var transforms by remember(pileWorld) {
+            mutableStateOf(
+                List(items.size) { index ->
+                    val (cx, cy) = pileWorld.centerPx(index, heightPx)
+                    Triple(cx, cy, gravityPileRotationCapped(pileWorld.rotationDeg(index)))
+                }
+            )
+        }
+        var releasedCount by remember(pileWorld) {
+            mutableStateOf(items.indices.count { pileWorld.isReleased(it) })
+        }
+        LaunchedEffect(active, pileWorld) {
             if (!active) return@LaunchedEffect
-            var last = withFrameMillis { it }
-            val started = last
-            while (true) {
-                val now = withFrameMillis { it }
-                if (now - started > GRAVITY_PILE_ACTIVE_WINDOW_MS) break
-                if (now - last < GRAVITY_PILE_FRAME_MS) continue
-                val dt = (now - last) / 1000f
-                last = now
-                pileWorld.step(gravity.first, gravity.second, dt)
-                frame = now
+            var elapsed = 0L
+            while (elapsed <= GRAVITY_PILE_ACTIVE_WINDOW_MS) {
+                kotlinx.coroutines.delay(GRAVITY_PILE_FRAME_MS)
+                elapsed += GRAVITY_PILE_FRAME_MS
+                pileWorld.step(
+                    gravityHolder[0], gravityHolder[1],
+                    GRAVITY_PILE_FRAME_MS / 1000f
+                )
+                transforms = List(items.size) { index ->
+                    val (cx, cy) = pileWorld.centerPx(index, heightPx)
+                    Triple(cx, cy, gravityPileRotationCapped(pileWorld.rotationDeg(index)))
+                }
+                val released = items.indices.count { pileWorld.isReleased(it) }
+                if (released != releasedCount) releasedCount = released
             }
         }
-        // frame 读取触发重组，贴纸位置跟物理走
-        val currentFrame = frame
         Box(modifier = Modifier.size(maxWidth, pileHeightDp.dp).clipToBounds()) {
             items.forEachIndexed { index, log ->
-                if (index >= pileWorld.bodies.size) return@forEachIndexed
-                // 还没轮到掉入的贴纸先不渲染，释放那帧从堆顶出现
-                if (!pileWorld.isReleased(index)) return@forEachIndexed
-                val sizeDp = itemSizeDp
-                val (cx, cy) = pileWorld.centerPx(index, heightPx)
+                if (index >= pileWorld.bodies.size || index >= releasedCount) {
+                    return@forEachIndexed
+                }
                 Box(
                     modifier = Modifier
                         .offset {
+                            val t = transforms.getOrNull(index)
                             IntOffset(
-                                (cx - renderRadiusPx).roundToInt(),
-                                (cy - renderRadiusPx).roundToInt()
+                                ((t?.first ?: renderRadiusPx) - renderRadiusPx).roundToInt(),
+                                ((t?.second ?: renderRadiusPx) - renderRadiusPx).roundToInt()
                             )
                         }
-                        .size(sizeDp.dp)
+                        .size(itemSizeDp.dp)
                         .graphicsLayer {
-                            rotationZ = gravityPileRotationCapped(pileWorld.rotationDeg(index))
-                            // 读 frame 让位置更新被组合感知（静止时不重组）
-                            if (currentFrame == Long.MIN_VALUE) alpha = 1f
+                            rotationZ = transforms.getOrNull(index)?.third ?: 0f
                         }
                 ) {
-                    FoodStickerThumb(log = log, sizeDp = sizeDp)
+                    FoodStickerThumb(log = log, sizeDp = itemSizeDp)
                 }
             }
         }

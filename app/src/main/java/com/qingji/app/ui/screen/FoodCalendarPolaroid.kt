@@ -127,6 +127,14 @@ internal fun calendarPhotoCountBadgeCount(totalCount: Int): Int? =
 /** 数量角标蓝：与预览 A 版一致，壁纸/深色上靠蓝底白字可读。 */
 internal val CalendarPhotoCountBadgeBlue = Color(0xFF2F6FED)
 
+/**
+ * 角标偏移（dp）：必须落在相纸内（x<=0 向内、y>=0 向下）。
+ * 旧版 (+4,-4) 把角标推出格子右上，被相邻格盖掉一半只露半圆
+ * （2026-12-30 mulin 真机截图）。
+ */
+internal fun calendarBadgeOffsetDp(expanded: Boolean): Pair<Float, Float> =
+    if (expanded) -8f to 8f else -2f to 2f
+
 /** 单日混排聚合：叠放最多 3 层，数量角标见 [calendarPhotoCountBadgeCount]。 */
 internal data class DayPolaroidSummary(
     val totalCount: Int,
@@ -182,7 +190,7 @@ internal fun mixedLayerRotationDeg(logId: Long, slotIndex: Int, source: Polaroid
 /** 叠层居中偏移：1/2/3 层偏移和为 0，不再整体偏左上。 */
 internal fun mixedLayerOffsetDp(slotIndex: Int, layerCount: Int): Pair<Float, Float> {
     val centered = slotIndex - (layerCount - 1) / 2f
-    return centered * 3f to centered * 2f
+    return centered * 2f to centered * 1.5f
 }
 
 /**
@@ -317,8 +325,8 @@ internal fun PolaroidCard(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .offset(
-                    x = if (expanded) 10.dp else 4.dp,
-                    y = if (expanded) (-10).dp else (-4).dp
+                    x = calendarBadgeOffsetDp(expanded).first.dp,
+                    y = calendarBadgeOffsetDp(expanded).second.dp
                 )
                 .defaultMinSize(
                     minWidth = if (expanded) 26.dp else 16.dp,

@@ -103,4 +103,22 @@ class FoodGravityPileTest {
         assertEquals(-18f, gravityPileRotationCapped(-90f), 0f)
     }
 
+
+    @Test
+    fun pileFrameDoesNotRecomposeWholeBox() {
+        val src = java.io.File(
+            "app/src/main/java/com/qingji/app/ui/screen/FoodGravityPile.kt"
+        ).readText()
+        // 传感器写入非状态持有者，不逐帧重组
+        assertTrue(src.contains("gravityHolder"))
+        assertTrue(!src.contains("gravityBucket"))
+        assertTrue(!src.contains("withFrameMillis"))
+        // 位置只在 offset/graphicsLayer 阶段读 transforms
+        assertTrue(src.contains("val t = transforms.getOrNull(index)"))
+        val content = java.io.File(
+            "app/src/main/java/com/qingji/app/ui/screen/FoodCalendarContent.kt"
+        ).readText()
+        // 贴纸缩略图文件检查带 remember，不逐帧打磁盘
+        assertTrue(content.contains("remember(log.stickerPath)"))
+    }
 }

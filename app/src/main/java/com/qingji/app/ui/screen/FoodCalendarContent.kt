@@ -533,7 +533,7 @@ private fun FoodCalendarMixedCell(
             }
         }
         if (summary.layers.isNotEmpty()) {
-            val layerWidth = (maxWidth * 0.84f).coerceIn(28.dp, 40.dp)
+            val layerWidth = (maxWidth * 0.78f).coerceIn(26.dp, 36.dp)
             Box(contentAlignment = Alignment.Center) {
                 summary.layers.asReversed().forEachIndexed { revIndex, layer ->
                     val slot = summary.layers.size - 1 - revIndex
@@ -660,8 +660,13 @@ fun FoodStickerThumb(
     val outlineStyle = com.qingji.app.ui.components.StickerOutlineStyle.fromKey(
         com.qingji.app.ui.LocalAppSettings.current.stickerOutlineStyle
     )
-    val sticker = log.stickerPath?.takeIf { it.isNotBlank() && File(it).exists() }
-    val image = log.imagePath?.takeIf { it.isNotBlank() && File(it).exists() }
+    // 文件存在性只在路径变化时查：贴纸堆物理帧重组时不再逐帧打磁盘
+    val sticker = remember(log.stickerPath) {
+        log.stickerPath?.takeIf { it.isNotBlank() && File(it).exists() }
+    }
+    val image = remember(log.imagePath) {
+        log.imagePath?.takeIf { it.isNotBlank() && File(it).exists() }
+    }
     val contentDp = foodStickerContentDp(sizeDp)
     Box(
         modifier = modifier.size(sizeDp.dp),
@@ -698,8 +703,15 @@ fun FoodStickerThumb(
                 } else {
                     Modifier.size(contentDp.dp)
                 }
+                val thumbContext = LocalContext.current
                 AsyncImage(
-                    model = File(image),
+                    model = remember(image, sizeDp) {
+                        coil.request.ImageRequest.Builder(thumbContext)
+                            .data(File(image))
+                            .size(192)
+                            .crossfade(false)
+                            .build()
+                    },
                     contentDescription = log.displayName(lang),
                     contentScale = ContentScale.Crop,
                     modifier = imageModifier

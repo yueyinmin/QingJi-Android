@@ -9,6 +9,7 @@ import com.qingji.app.ui.screen.calendarSelectionOutlineWidthDp
 import com.qingji.app.ui.screen.buildDayPolaroidSummary
 import com.qingji.app.ui.screen.polaroidCellRotationDeg
 import com.qingji.app.ui.screen.mixedLayerOffsetDp
+import com.qingji.app.ui.screen.calendarBadgeOffsetDp
 import com.qingji.app.ui.screen.mixedLayerRotationDeg
 import com.qingji.app.ui.screen.resolvePolaroidSource
 import com.qingji.app.ui.screen.indicatorPageForX
@@ -267,5 +268,21 @@ class FoodCalendarPolaroidTest {
             content.indexOf("calendarSelectionOutlineWidthDp(isSelected, isToday)") >
                 content.indexOf("summary.photoCountBadgeCount")
         )
+    }
+
+    @Test
+    fun badgeOffsetStaysInsideCardAndLayersStayInCell() {
+        // 角标必须落在相纸内：x 向内、y 向下，旧版推出格外被邻格盖半圆
+        listOf(false, true).forEach { expanded ->
+            val (x, y) = calendarBadgeOffsetDp(expanded)
+            assertTrue(x <= 0f)
+            assertTrue(y >= 0f)
+        }
+        // 三层叠层偏移收在格内（最大 2dp）
+        (0 until 3).forEach { slot ->
+            val (x, y) = mixedLayerOffsetDp(slot, 3)
+            assertTrue(kotlin.math.abs(x) <= 2f)
+            assertTrue(kotlin.math.abs(y) <= 1.5f)
+        }
     }
 }
