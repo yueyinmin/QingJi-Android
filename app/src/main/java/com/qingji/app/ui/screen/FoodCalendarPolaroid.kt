@@ -6,6 +6,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.changedToUpOrCanceled
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -254,6 +259,70 @@ internal fun PolaroidCard(
     }
 }
 
+
+/** 指示点搓选：x 坐标映射页码，边界钳制。 */
+internal fun indicatorPageForX(x: Float, width: Float, count: Int): Int {
+    if (count <= 1 || width <= 0f) return 0
+    return ((x / width) * count).toInt().coerceIn(0, count - 1)
+}
+
+/** 可见点窗口：最多 9 点，当前页居中附近，首尾钳制。 */
+internal fun indicatorWindow(count: Int, current: Int, visible: Int = 9): IntRange {
+    if (count <= visible) return 0 until count.coerceAtLeast(0)
+    val start = (current - visible / 2).coerceIn(0, count - visible)
+    return start until start + visible
+}
+
+@Composable
+internal fun PhotoIndicatorScrubber(
+    count: Int,
+    current: Int,
+    onScrub: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (count <= 1) return
+    val window = indicatorWindow(count, current)
+    Box(
+        modifier = modifier
+            .height(36.dp)
+            .widthIn(min = 72.dp)
+            .pointerInput(count) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val down = awaitFirstDown()
+                        onScrub(indicatorPageForX(down.position.x, size.width.toFloat(), count))
+                        var change = down
+                        while (!change.changedToUpOrCanceled()) {
+                            val event = awaitPointerEvent()
+                            change = event.changes.firstOrNull() ?: break
+                            if (change.pressed) {
+                                onScrub(indicatorPageForX(change.position.x, size.width.toFloat(), count))
+                                change.consume()
+                            }
+                        }
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            window.forEach { i ->
+                val edge = i == window.first || i == window.last
+                val dot = when {
+                    i == current -> 8.dp
+                    edge && count > 9 -> 4.dp
+                    else -> 6.dp
+                }
+                Box(
+                    modifier = Modifier.size(dot).clip(CircleShape).background(
+                        if (i == current) QingJiGreen else Color.White.copy(alpha = 0.45f)
+                    )
+                )
+            }
+        }
+    }
+}
+
 internal data class FoodCalendarPreviewState(
     val date: LocalDate,
     val logs: List<FoodLog>,
@@ -283,6 +352,18 @@ internal fun FoodCalendarPolaroidPreview(
         enter.animateTo(1f, tween(Motion.Normal, easing = Motion.decelerate))
     }
     var navigated by remember { mutableStateOf(false) }
+    val scrubScope = rememberCoroutineScope()
+    val haptics = com.qingji.app.ui.components.rememberQingJiHaptics()
+    val preheatContext = LocalContext.current
+    LaunchedEffect(state.logs.map { it.id }) {
+        val loader = coil.Coil.imageLoader(preheatContext)
+        state.logs.forEach { log ->
+            val source = resolvePolaroidSource(log)
+            if (source is PolaroidSource.Photo) {
+                loader.enqueue(ImageRequest.Builder(preheatContext).data(File(source.path)).size(1080).build())
+            }
+        }
+    }
     val receiptDesc = s("点图片看当天小票")
     val scrimInteraction = remember { MutableInteractionSource() }
     Box(
@@ -337,22 +418,16 @@ internal fun FoodCalendarPolaroidPreview(
                 )
             }
             Spacer(Modifier.height(16.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                state.logs.indices.forEach { i ->
-                    Box(
-                        modifier = Modifier
-                            .size(if (i == pagerState.currentPage) 8.dp else 6.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (i == pagerState.currentPage) QingJiGreen
-                                else Color.White.copy(alpha = 0.45f)
-                            )
-                    )
+            PhotoIndicatorScrubber(
+                count = state.logs.size,
+                current = pagerState.currentPage,
+                onScrub = { page ->
+                    if (page != pagerState.currentPage && page != pagerState.targetPage) {
+                        haptics(com.qingji.app.ui.components.HapticLevel.Light)
+                        scrubScope.launch { pagerState.scrollToPage(page) }
+                    }
                 }
-            }
+            )
             Spacer(Modifier.height(8.dp))
             Text(
                 text = "${pagerState.currentPage + 1} / ${state.logs.size}",

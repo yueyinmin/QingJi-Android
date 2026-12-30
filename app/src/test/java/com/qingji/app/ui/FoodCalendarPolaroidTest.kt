@@ -11,6 +11,8 @@ import com.qingji.app.ui.screen.polaroidCellRotationDeg
 import com.qingji.app.ui.screen.mixedLayerOffsetDp
 import com.qingji.app.ui.screen.mixedLayerRotationDeg
 import com.qingji.app.ui.screen.resolvePolaroidSource
+import com.qingji.app.ui.screen.indicatorPageForX
+import com.qingji.app.ui.screen.indicatorWindow
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -192,6 +194,19 @@ class FoodCalendarPolaroidTest {
         assertEquals(1.5f, calendarSelectionOutlineWidthDp(true, false), 0f)
         assertEquals(1f, calendarSelectionOutlineWidthDp(false, true), 0f)
         assertEquals(0f, calendarSelectionOutlineWidthDp(false, false), 0f)
+    }
+
+    @Test
+    fun indicatorScrubberMapsXAndWindowsDots() {
+        assertEquals(0, indicatorPageForX(-10f, 260f, 26))
+        assertEquals(0, indicatorPageForX(0f, 260f, 26))
+        assertEquals(13, indicatorPageForX(135f, 260f, 26))
+        assertEquals(25, indicatorPageForX(999f, 260f, 26))
+        assertEquals(0, indicatorPageForX(10f, 0f, 26))
+        assertEquals(0..8, indicatorWindow(26, 0))
+        assertEquals(9..17, indicatorWindow(26, 13))
+        assertEquals(17..25, indicatorWindow(26, 25))
+        assertEquals(0..2, indicatorWindow(3, 1))
     }
 
 }
