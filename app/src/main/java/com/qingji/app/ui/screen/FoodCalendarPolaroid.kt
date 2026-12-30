@@ -430,7 +430,7 @@ internal fun handDrawnRedCirclePoints(segments: Int = 72): List<RedCirclePoint> 
     val sweepDeg = 310f
     return (0..segments).map { i ->
         val f = i.toFloat() / segments
-        val rad = (startDeg - sweepDeg * f) * PI.toFloat() / 180f
+        val rad = (startDeg + sweepDeg * f) * PI.toFloat() / 180f
         // 轻微手绘抖动：半径随角度小幅起伏，不做规整几何圆
         val wobble = 1f + 0.018f * sin(rad * 3f + 0.7f) + 0.010f * sin(rad * 5f)
         val taper = sin(PI.toFloat() * f.coerceIn(0.02f, 0.98f)).coerceAtLeast(0.08f)
