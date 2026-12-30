@@ -589,16 +589,29 @@ private fun FoodCalendarMixedCell(
                 CyclePeriodDot(mark = cycleMark)
             }
         }
-        // 选中/今天描边最后画，置顶压在叠层与右上角数量角标之上，不被遮挡；
-        // 外扩圆角收在格内，不被邻格裁切。选中+今天双层区分。
-        if (isSelected || isToday) {
+        // 选中改手绘红圈（单笔顶部留口两端收尖，2026-12-30 mulin 参考图）：
+        // 最后画置顶，顶部留口避开左上日期与右上数量角标，不压住两者。
+        // 今天未选中保留细绿框区分；选中且今天红圈加左下绿点，不双框打架。
+        if (isSelected) {
+            HandDrawnRedCircle(modifier = Modifier.fillMaxSize())
+            if (isToday) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 5.dp, bottom = 5.dp)
+                        .size(6.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(QingJiGreen)
+                )
+            }
+        } else if (isToday) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(1.dp)
                     .border(
-                        width = calendarSelectionOutlineWidthDp(isSelected, isToday).dp,
-                        color = QingJiGreen.copy(alpha = if (isSelected) 0.85f else 0.55f),
+                        width = calendarSelectionOutlineWidthDp(false, true).dp,
+                        color = QingJiGreen.copy(alpha = 0.55f),
                         shape = RoundedCornerShape(16.dp)
                     )
             )

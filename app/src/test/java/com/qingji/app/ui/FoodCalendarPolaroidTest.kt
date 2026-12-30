@@ -6,6 +6,7 @@ import com.qingji.app.ui.screen.PolaroidSource
 import com.qingji.app.ui.screen.calendarGrowthSpec
 import com.qingji.app.ui.screen.calendarPhotoCountBadgeCount
 import com.qingji.app.ui.screen.calendarSelectionOutlineWidthDp
+import com.qingji.app.ui.screen.handDrawnRedCirclePoints
 import com.qingji.app.ui.screen.buildDayPolaroidSummary
 import com.qingji.app.ui.screen.polaroidCellRotationDeg
 import com.qingji.app.ui.screen.mixedLayerOffsetDp
@@ -263,11 +264,26 @@ class FoodCalendarPolaroidTest {
         assertTrue(emptyBlock.contains("contentAlignment = Alignment.Center"))
         assertTrue(emptyBlock.contains("else -> TextPrimary"))
         assertTrue(emptyBlock.contains("isFuture -> TextSecondary.copy(alpha = 0.45f)"))
-        // 选中/今天描边在叠层与角标之后画（置顶不被遮挡）
+        // 手绘红圈在叠层与角标之后画（置顶，顶部留口不压日期角标）
         assertTrue(
-            content.indexOf("calendarSelectionOutlineWidthDp(isSelected, isToday)") >
+            content.indexOf("HandDrawnRedCircle(modifier = Modifier.fillMaxSize())") >
                 content.indexOf("summary.photoCountBadgeCount")
         )
+        assertTrue(polaroid.contains("HandDrawnRedCircle("))
+    }
+
+    @Test
+    fun handDrawnRedCircleTopGapAndTaperedEnds() {
+        val pts = handDrawnRedCirclePoints()
+        // 两端在顶部留口两侧（y 小），中间底部 y 大
+        assertTrue(pts.first().y < 0.25f && pts.last().y < 0.25f)
+        assertTrue(pts.maxOf { it.y } > 0.9f)
+        // 两端收尖、中间最粗
+        assertTrue(pts.first().widthFraction < 0.5f)
+        assertTrue(pts.last().widthFraction < 0.5f)
+        assertTrue(pts[pts.size / 2].widthFraction > 0.9f)
+        // 不溢出格子
+        assertTrue(pts.all { it.x in 0f..1f && it.y in 0f..1f })
     }
 
     @Test

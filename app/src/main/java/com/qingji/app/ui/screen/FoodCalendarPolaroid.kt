@@ -3,6 +3,7 @@ package com.qingji.app.ui.screen
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,7 +41,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -70,7 +73,10 @@ import com.qingji.app.ui.theme.pressable
 import java.io.File
 import java.time.LocalDate
 import kotlin.math.abs
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * 饮食日历拍立得素材收口：
@@ -416,6 +422,45 @@ internal fun PhotoIndicatorScrubber(
     }
 }
 
+/** 手绘红圈几何：单笔略椭圆，顶部留口（角度 -68°..-18° 不画），两端收尖。 */
+internal data class RedCirclePoint(val x: Float, val y: Float, val widthFraction: Float)
+
+internal fun handDrawnRedCirclePoints(segments: Int = 72): List<RedCirclePoint> {
+    val startDeg = -18f
+    val sweepDeg = 310f
+    return (0..segments).map { i ->
+        val f = i.toFloat() / segments
+        val rad = (startDeg - sweepDeg * f) * PI.toFloat() / 180f
+        // 轻微手绘抖动：半径随角度小幅起伏，不做规整几何圆
+        val wobble = 1f + 0.018f * sin(rad * 3f + 0.7f) + 0.010f * sin(rad * 5f)
+        val taper = sin(PI.toFloat() * f.coerceIn(0.02f, 0.98f)).coerceAtLeast(0.08f)
+        RedCirclePoint(
+            x = 0.5f + 0.455f * wobble * cos(rad),
+            y = 0.515f + 0.465f * wobble * sin(rad),
+            widthFraction = 0.25f + 0.75f * taper
+        )
+    }
+}
+
+/** 自绘手绘红圈（不用图库素材）：分段变宽实现两端收尖，顶部留口避开日期与角标。 */
+@Composable
+internal fun HandDrawnRedCircle(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val pts = handDrawnRedCirclePoints()
+        val maxStroke = (size.minDimension * 0.055f).coerceIn(2.2f, 9f)
+        for (i in 0 until pts.lastIndex) {
+            val a = pts[i]; val b = pts[i + 1]
+            drawLine(
+                color = Color(0xFFE5392B),
+                start = Offset(a.x * size.width, a.y * size.height),
+                end = Offset(b.x * size.width, b.y * size.height),
+                strokeWidth = maxStroke * (a.widthFraction + b.widthFraction) / 2f,
+                cap = StrokeCap.Round
+            )
+        }
+    }
+}
+
 internal data class FoodCalendarPreviewState(
     val date: LocalDate,
     val logs: List<FoodLog>,
@@ -483,6 +528,7 @@ internal fun FoodCalendarPolaroidPreview(
                 val offset = (pagerState.currentPage - page) +
                     pagerState.currentPageOffsetFraction
                 val isInitial = page == state.initialIndex
+                Box {
                 PolaroidCard(
                     log = log,
                     expanded = true,
@@ -511,6 +557,12 @@ internal fun FoodCalendarPolaroidPreview(
                             }
                         }
                 )
+                if (page == pagerState.currentPage) {
+                    HandDrawnRedCircle(
+                        modifier = Modifier.matchParentSize().padding(horizontal = 2.dp)
+                    )
+                }
+                }
             }
             Spacer(Modifier.height(16.dp))
             PhotoIndicatorScrubber(
