@@ -1819,7 +1819,14 @@ fun QingJiAppRoot(
             else -> null
         }
         if (spotlightGuide != null) {
-            com.qingji.app.ui.guide.SpotlightGuideHost(guideId = spotlightGuide)
+            com.qingji.app.ui.guide.SpotlightGuideHost(
+                guideId = spotlightGuide,
+                // 引导互斥：任一弹层/庆祝在场不启动，关闭后再触发；
+                // 首屏 onboarding 门禁在宿主内，Tab 转场 180ms < 450ms 延后。
+                blocked = showAddSheet || showExerciseChoiceSheet ||
+                    showWaterSheet || showMoodSheet ||
+                    celebrationQueue.isNotEmpty()
+            )
         }
     }
 

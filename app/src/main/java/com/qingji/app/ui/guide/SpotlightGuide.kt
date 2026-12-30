@@ -367,6 +367,8 @@ object GuidePlacement {
 fun SpotlightGuideHost(
     guideId: GuideId,
     forceReplay: Boolean = false,
+    /** 弹层/弹窗在场时为 true：不启动引导，弹层关闭后 effect 重跑再启动。 */
+    blocked: Boolean = false,
     delayMs: Long = 450L,
     onFinished: () -> Unit = {}
 ) {
@@ -379,7 +381,8 @@ fun SpotlightGuideHost(
     var userDismissed by remember(guideId) { mutableStateOf(false) }
     val replayNonce = GuideReplayRequests.nonceOf(guideId)
 
-    LaunchedEffect(guideId, forceReplay, replayNonce, settings.completedGuides, settings.onboardingDone) {
+    LaunchedEffect(guideId, forceReplay, replayNonce, settings.completedGuides, settings.onboardingDone, blocked) {
+        if (blocked) return@LaunchedEffect
         if (!settings.onboardingDone) return@LaunchedEffect
         val replayPending = forceReplay || GuideReplayRequests.hasPending(guideId)
         if (!replayPending && guideId.key in settings.completedGuides) return@LaunchedEffect

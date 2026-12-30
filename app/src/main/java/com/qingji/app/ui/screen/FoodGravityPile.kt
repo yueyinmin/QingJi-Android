@@ -139,6 +139,19 @@ internal class GravityPileWorld(
         world.step(1, dtSeconds.toDouble().coerceIn(0.001, 0.033))
     }
 
+    /** 点按扰动：给已释放贴纸一个小冲量并唤醒（休眠后不死寂）。 */
+    fun disturb() {
+        bodies.forEachIndexed { index, body ->
+            if (released[index]) {
+                body.applyImpulse(
+                    org.dyn4j.geometry.Vector2(
+                        if (index % 2 == 0) 0.012 else -0.012, 0.03
+                    )
+                )
+            }
+        }
+    }
+
     fun centerPx(index: Int, heightPx: Float): Pair<Float, Float> {
         val tr = bodies[index].transform
         return (tr.translationX * scale).toFloat() to
@@ -205,6 +218,17 @@ internal const val GRAVITY_PILE_ROTATION_CAP_DEG = 18f
 internal fun gravityPileRotationCapped(deg: Float): Float =
     deg.coerceIn(-GRAVITY_PILE_ROTATION_CAP_DEG, GRAVITY_PILE_ROTATION_CAP_DEG)
 
+/** 倾斜唤醒阈值（px/s²）：重力向量变化超此值重启活跃窗口。 */
+internal const val GRAVITY_PILE_WAKE_DELTA = 260f
+
+internal fun gravityPileShouldWake(
+    prevX: Float, prevY: Float, nextX: Float, nextY: Float
+): Boolean {
+    val dx = nextX - prevX
+    val dy = nextY - prevY
+    return dx * dx + dy * dy > GRAVITY_PILE_WAKE_DELTA * GRAVITY_PILE_WAKE_DELTA
+}
+
 /** 数量少不留大片空白，数量多缩小但堆高足够容纳 36 张。 */
 internal fun gravityPileLayout(count: Int): Pair<Int, Int> = when {
     count <= 3 -> 64 to 104
@@ -254,6 +278,10 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean, dropIn: Boolea
     // 重力是非状态持有者：传感器高频写入不触发重组，帧循环直接读。
     // 旧版 gravity 是 mutableStateOf，倾斜时整盒逐帧重组 24 张贴纸。
     val gravityHolder = remember { floatArrayOf(0f, 900f) }
+    // 唤醒旗标：传感器倾斜大变化或点按扰动时置位，帧循环消费后
+    // 重启活跃窗口。旧版 6 秒窗口结束循环永久退出，之后倾斜只写
+    // gravityHolder 无人步进，贴纸堆彻底静止（v1.5.8 为常驻循环）。
+    val wakeHolder = remember { booleanArrayOf(false) }
 
     DisposableEffect(active) {
         if (!active) return@DisposableEffect onDispose { }
@@ -262,12 +290,22 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean, dropIn: Boolea
         if (manager == null || sensor == null) return@DisposableEffect onDispose { }
         var smoothX = 0f
         var smoothY = 9.8f
+        var wakeBaseX = gravityHolder[0]
+        var wakeBaseY = gravityHolder[1]
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
                 smoothX += (event.values[0] - smoothX) * 0.18f
                 smoothY += (event.values[1] - smoothY) * 0.18f
                 gravityHolder[0] = -smoothX * 210f
                 gravityHolder[1] = smoothY * 210f
+                if (gravityPileShouldWake(
+                        wakeBaseX, wakeBaseY, gravityHolder[0], gravityHolder[1]
+                    )
+                ) {
+                    wakeHolder[0] = true
+                    wakeBaseX = gravityHolder[0]
+                    wakeBaseY = gravityHolder[1]
+                }
             }
 
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
@@ -308,8 +346,18 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean, dropIn: Boolea
         }
         LaunchedEffect(active, pileWorld) {
             if (!active) return@LaunchedEffect
+            // 活跃窗口内 30fps 步进；窗口结束休眠低频等唤醒（倾斜/
+            // 点按/回前台 active 重启），不空转也不永久死寂。
             var elapsed = 0L
-            while (elapsed <= GRAVITY_PILE_ACTIVE_WINDOW_MS) {
+            while (true) {
+                if (elapsed > GRAVITY_PILE_ACTIVE_WINDOW_MS) {
+                    if (!wakeHolder[0]) {
+                        kotlinx.coroutines.delay(120L)
+                        continue
+                    }
+                    wakeHolder[0] = false
+                    elapsed = 0L
+                }
                 kotlinx.coroutines.delay(GRAVITY_PILE_FRAME_MS)
                 elapsed += GRAVITY_PILE_FRAME_MS
                 pileWorld.step(
@@ -324,7 +372,15 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean, dropIn: Boolea
                 if (released != releasedCount) releasedCount = released
             }
         }
-        Box(modifier = Modifier.size(maxWidth, pileHeightDp.dp).clipToBounds()) {
+        Box(
+            modifier = Modifier.size(maxWidth, pileHeightDp.dp).clipToBounds()
+                .androidx.compose.ui.input.pointer.pointerInput(pileWorld) {
+                    androidx.compose.foundation.gestures.detectTapGestures {
+                        pileWorld.disturb()
+                        wakeHolder[0] = true
+                    }
+                }
+        ) {
             items.forEachIndexed { index, log ->
                 if (index >= pileWorld.bodies.size || index >= releasedCount) {
                     return@forEachIndexed

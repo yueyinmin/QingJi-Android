@@ -8,6 +8,7 @@ import com.qingji.app.ui.screen.gravityPileLogs
 import com.qingji.app.ui.screen.GRAVITY_PILE_CAP
 import com.qingji.app.ui.screen.GRAVITY_PILE_FRAME_MS
 import com.qingji.app.ui.screen.gravityPileRotationCapped
+import com.qingji.app.ui.screen.gravityPileShouldWake
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -129,5 +130,13 @@ class FoodGravityPileTest {
         )
         // 贴纸缩略图文件检查带 remember，不逐帧打磁盘
         assertTrue(content.contains("remember(log.stickerPath)"))
+    }
+
+    @Test
+    fun tiltWakeThresholdAndSleepLoop() {
+        // 小抖动不唤醒，大倾斜唤醒（6 秒窗口后不死寂）
+        assertTrue(!gravityPileShouldWake(0f, 900f, 40f, 920f))
+        assertTrue(gravityPileShouldWake(0f, 900f, 600f, 700f))
+        assertTrue(gravityPileShouldWake(0f, 900f, -600f, 700f))
     }
 }
