@@ -18,6 +18,7 @@ import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.update
 import androidx.glance.background
 import androidx.glance.Image
 import androidx.glance.ImageProvider
@@ -166,6 +167,24 @@ internal suspend fun loadWidgetAppearanceOrDefault(context: Context): WidgetAppe
     widgetLoadWithTimeout("appearance", 2_500L) { loadWidgetAppearance(context) }
         ?: WidgetAppearance()
 
+/** 首帧外观：只窥探缓存，绝不等 DataStore；未命中后台预热后重绘本实例。 */
+internal fun widgetAppearanceShell(
+    context: Context,
+    key: String,
+    redraw: suspend () -> Unit
+): WidgetAppearance {
+    val s = WidgetSettingsCache.peek()
+    if (s == null) {
+        WidgetShellRefresh.schedule("appearance:$key") {
+            WidgetSettingsCache.warmUp(context)
+            redraw()
+        }
+        return WidgetAppearance()
+    }
+    com.qingji.app.ui.i18n.UiLang.current = s.uiLanguage
+    return WidgetAppearance(s.widgetAlpha, s.widgetShowWater, s.widgetShowMacro, s.widgetShowWeight)
+}
+
 /**
  * W-03：stale 文案按新鲜度区分，并带上快照更新时间。
  * - 无快照：明确空态，不提"最近成功"（因为根本没有）；
@@ -216,7 +235,7 @@ internal fun macroProgress(
 class QuickRecordWidget : QingJiGlanceWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val trace = WidgetPerf.begin("provideGlance", "QUICK")
-        val appearance = loadWidgetAppearanceOrDefault(context)
+        val appearance = widgetAppearanceShell(context, "quick:$id") { QuickRecordWidget().update(context, id) }
         WidgetPerf.end(trace, cache = "appearance")
         provideContent {
             val size = LocalSize.current
@@ -349,17 +368,16 @@ class OverviewWidget : QingJiGlanceWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val trace = WidgetPerf.begin("provideGlance", "OVERVIEW")
-        val (data, appearance) = coroutineScope {
-            val d = async {
-                widgetLoadWithTimeout("overview") { WidgetSnapshotRepo.loadToday(context) }
-                    // W9：4000ms 超时保留上次成功快照（stale+时间标注），
-                    // 不再刷成空态；无当天快照才走明确空态。
-                    ?: WidgetSnapshotRepo.loadTodaySnapshotOnly(context)
-                    ?: TodayRemainingWidgetData(stale = true, hasSnapshot = false)
+        // 壳先行：同步快照/空态立即出第一帧；dirty 或无快照才后台现查后重绘。
+        val snapshot = WidgetSnapshotRepo.loadTodaySnapshotOnly(context)
+        val data = snapshot ?: TodayRemainingWidgetData(stale = true, hasSnapshot = false)
+        if (snapshot == null || WidgetSnapshotRepo.isTodayDirty(context)) {
+            WidgetShellRefresh.schedule("overview:$id") {
+                WidgetSnapshotRepo.loadToday(context)
+                OverviewWidget().update(context, id)
             }
-            val a = async { loadWidgetAppearanceOrDefault(context) }
-            d.await() to a.await()
         }
+        val appearance = widgetAppearanceShell(context, "overview:$id") { OverviewWidget().update(context, id) }
         WidgetPerf.end(trace, cache = if (data.stale) "stale" else "fresh",
             extra = "hasSnapshot=${data.hasSnapshot}")
         provideContent {
@@ -554,14 +572,13 @@ private fun TodayMacro(
 class WeightWidget : QingJiGlanceWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val trace = WidgetPerf.begin("provideGlance", "WEIGHT")
-        val (data, appearance) = coroutineScope {
-            val d = async {
-                widgetLoadWithTimeout("weight") { loadWidgetData(context) }
-                    ?: WidgetData(stale = true, hasSnapshot = false)
-            }
-            val a = async { loadWidgetAppearanceOrDefault(context) }
-            d.await() to a.await()
+        val data = WidgetSnapshotRepo.loadSnapshotOnly(context)
+            ?: WidgetData(stale = true, hasSnapshot = false)
+        WidgetShellRefresh.schedule("weight:$id") {
+            loadWidgetData(context)
+            WeightWidget().update(context, id)
         }
+        val appearance = widgetAppearanceShell(context, "weight:$id") { WeightWidget().update(context, id) }
         WidgetPerf.end(trace, cache = if (data.stale) "stale" else "fresh")
         provideContent {
             val palette = WidgetTheme.of(context)
@@ -655,14 +672,13 @@ class BodyWidget : QingJiGlanceWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val trace = WidgetPerf.begin("provideGlance", "BODY")
-        val (data, appearance) = coroutineScope {
-            val d = async {
-                widgetLoadWithTimeout("body") { WidgetSnapshotRepo.loadBody(context) }
-                    ?: BodyDataWidgetData(stale = true, hasSnapshot = false)
-            }
-            val a = async { loadWidgetAppearanceOrDefault(context) }
-            d.await() to a.await()
+        val data = WidgetSnapshotRepo.loadBodySnapshotOnly(context)
+            ?: BodyDataWidgetData(stale = true, hasSnapshot = false)
+        WidgetShellRefresh.schedule("body:$id") {
+            WidgetSnapshotRepo.loadBody(context)
+            BodyWidget().update(context, id)
         }
+        val appearance = widgetAppearanceShell(context, "body:$id") { BodyWidget().update(context, id) }
         WidgetPerf.end(trace, cache = if (data.stale) "stale" else "fresh")
         provideContent {
             val palette = WidgetTheme.of(context)

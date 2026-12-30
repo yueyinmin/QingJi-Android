@@ -78,6 +78,10 @@ object WidgetSettingsCache {
         fun invalidate() {
             generation.incrementAndGet()
         }
+
+        /** 首帧同步窥探：不回源、不等待 DataStore；未命中由调用方后台预热后重绘。 */
+        fun peek(): QingJiSettings? =
+            cached?.takeIf { it.generation == generation.get() }?.settings
     }
 
     /** 生产单例：loader 固定读 SettingsStore，与既有键名/格式一致。 */
@@ -88,4 +92,5 @@ object WidgetSettingsCache {
     suspend fun warmUp(context: Context) = store.warmUp(context)
     suspend fun get(context: Context): QingJiSettings = store.get(context)
     fun invalidate() = store.invalidate()
+    fun peek(): QingJiSettings? = store.peek()
 }

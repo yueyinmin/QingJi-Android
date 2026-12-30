@@ -88,6 +88,7 @@ object WidgetSnapshotRepo {
     private suspend fun <T> query(label: String, block: suspend () -> T?): Outcome<T> {
         val t = WidgetPerf.begin("query", label)
         val startMs = System.currentTimeMillis()
+        val startElapsed = android.os.SystemClock.elapsedRealtime()
         try {
             queryHookForTest?.invoke(label) // 测试注入也在保护范围内
             return Outcome.of(block())
@@ -101,9 +102,13 @@ object WidgetSnapshotRepo {
             // W9 分步打点：WidgetPerf 只在 DEBUG 输出，Release 慢步必须进可导出日志，
             // 否则 overview 超时只能看到总超时、不知道卡在设置还是哪项 Room 查询。
             val costMs = System.currentTimeMillis() - startMs
+            val elapsedMs = android.os.SystemClock.elapsedRealtime() - startElapsed
             if (costMs > SLOW_STEP_MS) {
+                // wall>>elapsed = 设备休眠/进程冻结，不是查询本身慢；两数同记可直接分辨。
                 com.qingji.app.util.AppErrorLog.record(
-                    "WidgetLoad", "小组件分步耗时过长: step=$label costMs=$costMs", null
+                    "WidgetLoad",
+                    "小组件分步耗时过长: step=$label wallMs=$costMs elapsedMs=$elapsedMs",
+                    null
                 )
             }
         }
@@ -112,13 +117,18 @@ object WidgetSnapshotRepo {
     /** W9：非 query() 的步骤（设置/时区恢复/快照落盘）同样分步打点。 */
     private suspend fun <T> timedStep(label: String, block: suspend () -> T): T {
         val startMs = System.currentTimeMillis()
+        val startElapsed = android.os.SystemClock.elapsedRealtime()
         try {
             return block()
         } finally {
             val costMs = System.currentTimeMillis() - startMs
+            val elapsedMs = android.os.SystemClock.elapsedRealtime() - startElapsed
             if (costMs > SLOW_STEP_MS) {
+                // wall>>elapsed = 设备休眠/进程冻结，不是查询本身慢；两数同记可直接分辨。
                 com.qingji.app.util.AppErrorLog.record(
-                    "WidgetLoad", "小组件分步耗时过长: step=$label costMs=$costMs", null
+                    "WidgetLoad",
+                    "小组件分步耗时过长: step=$label wallMs=$costMs elapsedMs=$elapsedMs",
+                    null
                 )
             }
         }
@@ -294,6 +304,29 @@ object WidgetSnapshotRepo {
      * 读最近成功快照。仅当版本/日期/时区都合法且匹配今天才可用；
      * 版本不符或字段损坏直接作废（W-01），绝不用默认值拼出"有效"快照。
      */
+    /** 首帧同步读快照：不 restoreZone、不等 DataStore/Room；日期/时区不符不用。 */
+    fun loadSnapshotOnly(context: Context): WidgetData? {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_JSON, null) ?: return null
+        val d = try { fromJson(JSONObject(raw)) } catch (e: Exception) { return null }
+        if (d.dataDate == null || d.dataDate != AppClock.today() || d.zoneId != AppClock.zone.id) return null
+        return d.copy(stale = true)
+    }
+
+    fun isTodayDirty(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_TODAY_DIRTY, false)
+
+    /** 身体快照首帧同步读；旧日期不冒充今天。 */
+    fun loadBodySnapshotOnly(context: Context): BodyDataWidgetData? {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_BODY, null) ?: return null
+        val d = try { bodyFromJson(JSONObject(raw)) } catch (e: Exception) { return null }
+        if (d.schemaVersion != BodyDataWidgetData.SCHEMA_VERSION ||
+            d.date != AppClock.today() || d.zoneId != AppClock.zone.id) return null
+        return d.copy(stale = true)
+    }
+
     suspend fun loadValidSnapshot(context: Context): WidgetData? {
         restoreZone(context)
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

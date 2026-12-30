@@ -33,7 +33,7 @@ data class BodyDataWidgetData(
     val hasSnapshot: Boolean = false,
     val schemaVersion: Int = SCHEMA_VERSION
 ) {
-    val canShowBody: Boolean get() = !stale && bodyState != ItemState.FAILED && hasSnapshot
+    val canShowBody: Boolean get() = bodyState != ItemState.FAILED && hasSnapshot // stale 快照可展示，UI 带时间标注
 
     companion object {
         const val SCHEMA_VERSION = 1

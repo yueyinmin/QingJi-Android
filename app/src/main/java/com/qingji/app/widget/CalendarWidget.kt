@@ -19,6 +19,7 @@ import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.update
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.background
 import androidx.glance.currentState
@@ -74,24 +75,20 @@ class CalendarWidget : QingJiGlanceWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val trace = WidgetPerf.begin("provideGlance", "CALENDAR")
-        // 超时兜底：数据链卡住时先画空日历 + 失败标记，不让桌面一直转圈。
-        val appearance = loadWidgetAppearanceOrDefault(context)
-        val settings = widgetLoadWithTimeout("calendar-settings", 2_500L) {
-            try {
-                WidgetSettingsCache.get(context)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                null
-            }
-        }
+        // 壳先行：外观/周起始只窥探缓存，标签用进程缓存；未命中先画空日历，
+        // 后台现查填缓存后重绘，首帧不等 DataStore/Room。
+        val appearance = widgetAppearanceShell(context, "calendar:$id") { CalendarWidget().update(context, id) }
+        val settings = WidgetSettingsCache.peek()
         val weekStartDay = WeekStart.normalize(settings?.weekStartDay)
         val today = AppClock.today()
-        // 先按本月取数，切月后 provideGlance 会重跑并按新月份取数；
-        // 取数范围覆盖 42 格（含上下月补位日），一次查全量再内存过滤，
-        // 与训练日记页同一数据源（sessions + 动作明细 + 动作库分类）。
-        val loaded = widgetLoadWithTimeout("calendar") { loadCalendarLabels(context) }
-            ?: CalendarLoaded(emptyMap(), failed = true)
+        val loaded = CalendarWidgetCache.peek(today) ?: CalendarLoaded(emptyMap(), failed = false)
+        if (CalendarWidgetCache.peek(today) == null) {
+            WidgetShellRefresh.schedule("calendar:$id") {
+                WidgetSettingsCache.warmUp(context)
+                CalendarWidgetCache.put(today, loadCalendarLabels(context))
+                CalendarWidget().update(context, id)
+            }
+        }
         WidgetPerf.end(trace, cache = if (loaded.failed) "failed" else "fresh")
         provideContent {
             val prefs = currentState<Preferences>()
@@ -109,6 +106,13 @@ class CalendarWidget : QingJiGlanceWidget() {
             )
         }
     }
+}
+
+internal object CalendarWidgetCache {
+    @Volatile private var entry: Pair<LocalDate, CalendarLoaded>? = null
+    fun peek(today: LocalDate): CalendarLoaded? = entry?.takeIf { it.first == today }?.second
+    fun put(today: LocalDate, loaded: CalendarLoaded) { entry = today to loaded }
+    fun clear() { entry = null }
 }
 
 private data class CalendarLoaded(
