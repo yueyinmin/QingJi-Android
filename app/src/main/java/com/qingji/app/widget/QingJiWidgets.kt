@@ -172,7 +172,7 @@ internal fun widgetAppearanceShell(
     key: String,
     redraw: suspend () -> Unit
 ): WidgetAppearance {
-    val s = WidgetSettingsCache.peek()
+    val s = WidgetSettingsCache.peek(context)
     if (s == null) {
         WidgetShellRefresh.schedule("appearance:$key") {
             WidgetSettingsCache.warmUp(context)
@@ -182,22 +182,6 @@ internal fun widgetAppearanceShell(
     }
     com.qingji.app.ui.i18n.UiLang.current = s.uiLanguage
     return WidgetAppearance(s.widgetAlpha, s.widgetShowWater, s.widgetShowMacro, s.widgetShowWeight)
-}
-
-/**
- * W-03：stale 文案按新鲜度区分，并带上快照更新时间。
- * - 无快照：明确空态，不提"最近成功"（因为根本没有）；
- * - 当天快照：显示"最近成功 HH:mm"，超过阈值则标注"数据较旧"。
- */
-private fun staleLabel(data: WidgetData): String {
-    if (!data.hasSnapshot) return sNow("数据暂不可用 · 打开 App 后再看")
-    val time = java.time.Instant.ofEpochMilli(data.snapshotAt)
-        .atZone(java.time.ZoneId.systemDefault())
-        .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
-    return when (WidgetSnapshotRepo.freshnessOf(data)) {
-        WidgetSnapshotRepo.Freshness.STALE -> sNow("数据较旧 · 最近成功 ") + (time)
-        else -> sNow("数据暂不可用 · 最近成功 ") + (time)
-    }
 }
 
 /**
@@ -386,7 +370,7 @@ class OverviewWidget : QingJiGlanceWidget() {
             // V2.5：固定 4×2，按用户截图那套 4×3 的完整元素渲染（实机下方空白证明空间够）。
             // 不再按 LocalSize 高度裁剪营养素/进度条/水杯。
             val tiny = false
-            val withWater = true
+            val withWater = appearance.showWater
             // W9：stale 快照带时间标注展示旧值（canDisplayRemaining），不刷空态。
             val showEaten = data.canDisplayRemaining
             val remainingText = when {
@@ -414,10 +398,6 @@ class OverviewWidget : QingJiGlanceWidget() {
                             Text(sNow(WidgetSpec.LABEL_REMAINING),
                                 style = TextStyle(color = textColor(palette.text),
                                     fontSize = if (tiny) 11.sp else 12.sp, fontWeight = FontWeight.Medium))
-                        }
-                        if (data.stale && !tiny) {
-                            Spacer(GlanceModifier.height(2.dp))
-                            Text(todayStaleLabel(data), style = TextStyle(color = textColor(palette.sub), fontSize = 10.sp))
                         }
                         Spacer(GlanceModifier.height(if (tiny) 4.dp else 5.dp))
 
@@ -459,7 +439,7 @@ class OverviewWidget : QingJiGlanceWidget() {
                         }
 
                         // 4×2 起：三大营养素（渐进：4×2 极简一行，4×3+ 完整含标题）
-                        if (!tiny && data.hasSnapshot) {
+                        if (!tiny && appearance.showMacro && data.hasSnapshot) {
                             if (withWater) {
                                 Spacer(GlanceModifier.height(7.dp))
                                 Text(sNow("营养素 (g)"), style = TextStyle(color = textColor(palette.text),
@@ -506,15 +486,6 @@ class OverviewWidget : QingJiGlanceWidget() {
             }
         }
     }
-}
-
-/** 今日剩余投影的 stale 文案：安全降级不伪造实时。 */
-private fun todayStaleLabel(d: TodayRemainingWidgetData): String {
-    if (!d.hasSnapshot) return sNow(WidgetSpec.LABEL_STALE_TODAY)
-    val time = java.time.Instant.ofEpochMilli(d.snapshotAt)
-        .atZone(java.time.ZoneId.systemDefault())
-        .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
-    return sNow("数据较旧 · 最近成功 ") + (time)
 }
 
 /**
@@ -597,12 +568,6 @@ class WeightWidget : QingJiGlanceWidget() {
                             text = sNow(WidgetSpec.LABEL_CURRENT_WEIGHT),
                             style = TextStyle(color = textColor(palette.sub), fontSize = 11.sp)
                         )
-                        if (data.stale) {
-                            Text(
-                                text = staleLabel(data),
-                                style = TextStyle(color = textColor(palette.sub), fontSize = 9.sp)
-                            )
-                        }
                         Text(
                             text = if (!appearance.showWeight) {
                                 sNow(WidgetSpec.LABEL_WEIGHT_HIDDEN)
@@ -699,10 +664,6 @@ class BodyWidget : QingJiGlanceWidget() {
                     // 轮盘下移到体重行，与体重数字持平；体脂率仍在下方双栏右侧，正好落在轮盘下。
                     Text(sNow("身体数据"), style = TextStyle(color = textColor(palette.text),
                         fontSize = 12.sp, fontWeight = FontWeight.Medium))
-                    if (data.stale) {
-                        Spacer(GlanceModifier.height(3.dp))
-                        Text(bodyStaleLabel(data), style = TextStyle(color = textColor(palette.sub), fontSize = 10.sp))
-                    }
                     Spacer(GlanceModifier.height(if (compact) 3.dp else 6.dp))
 
                     if (!data.canShowBody) {
@@ -795,15 +756,6 @@ class BodyWidget : QingJiGlanceWidget() {
             }
         }
     }
-}
-
-/** 身体数据 stale 文案。 */
-private fun bodyStaleLabel(d: BodyDataWidgetData): String {
-    if (!d.hasSnapshot) return sNow(WidgetSpec.LABEL_STALE_WEIGHT)
-    val time = java.time.Instant.ofEpochMilli(d.snapshotAt)
-        .atZone(java.time.ZoneId.systemDefault())
-        .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
-    return sNow("数据较旧 · 最近成功 ") + (time)
 }
 
 /** 体脂来源必须明确区分实测/估算，不能让用户误认。 */

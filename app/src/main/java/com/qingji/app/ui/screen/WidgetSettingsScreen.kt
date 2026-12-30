@@ -212,29 +212,46 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
                 onAdd = { requestPin(context, OverviewWidgetReceiver::class.java, WidgetTarget.OVERVIEW) },
                 previewAlpha = settings.widgetAlpha / 100f
             ) {
-                Text(text = s(WidgetSpec.LABEL_REMAINING), fontSize = 12.sp, color = TextSecondary)
-                Text(
-                    text = "${WidgetSpec.SAMPLE_REMAINING} ${s(WidgetSpec.LABEL_KCAL_UNIT)}",
-                    fontSize = WidgetSpec.REMAINING_NUMBER_SP.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary
-                )
-                // v1.1.0：预览跟随真实设置——关掉营养素/饮水展示，预览同步消失
-                if (settings.widgetShowMacro) {
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MiniBar(s(WidgetSpec.LABEL_PROTEIN), WidgetSpec.SAMPLE_PROTEIN, WidgetSpec.SAMPLE_PROTEIN_GOAL,
-                            WidgetSpec.MACRO_PROTEIN, Modifier.weight(1f))
-                        MiniBar(s(WidgetSpec.LABEL_CARB), WidgetSpec.SAMPLE_CARB, WidgetSpec.SAMPLE_CARB_GOAL,
-                            WidgetSpec.MACRO_CARB, Modifier.weight(1f))
-                        MiniBar(s(WidgetSpec.LABEL_FAT), WidgetSpec.SAMPLE_FAT, WidgetSpec.SAMPLE_FAT_GOAL,
-                            WidgetSpec.MACRO_FAT, Modifier.weight(1f))
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(text = s(WidgetSpec.LABEL_REMAINING), fontSize = 12.sp, color = TextSecondary)
+                        Text(
+                            text = "${WidgetSpec.SAMPLE_REMAINING} ${s(WidgetSpec.LABEL_KCAL_UNIT)}",
+                            fontSize = WidgetSpec.REMAINING_NUMBER_SP.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextPrimary
+                        )
+                        if (settings.widgetShowMacro) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(text = s("营养素 (g)"), fontSize = 10.sp, color = TextSecondary)
+                            Spacer(Modifier.height(4.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                MiniBar(s(WidgetSpec.LABEL_PROTEIN), WidgetSpec.SAMPLE_PROTEIN, WidgetSpec.SAMPLE_PROTEIN_GOAL,
+                                    WidgetSpec.MACRO_PROTEIN, Modifier.weight(1f))
+                                MiniBar(s(WidgetSpec.LABEL_CARB), WidgetSpec.SAMPLE_CARB, WidgetSpec.SAMPLE_CARB_GOAL,
+                                    WidgetSpec.MACRO_CARB, Modifier.weight(1f))
+                                MiniBar(s(WidgetSpec.LABEL_FAT), WidgetSpec.SAMPLE_FAT, WidgetSpec.SAMPLE_FAT_GOAL,
+                                    WidgetSpec.MACRO_FAT, Modifier.weight(1f))
+                            }
+                        }
                     }
-                }
-                Spacer(Modifier.height(8.dp))
-                if (settings.widgetShowWater) {
-                    Text(text = "${s(WidgetSpec.LABEL_WATER_SHORT)} ${WidgetSpec.SAMPLE_WATER} / ${WidgetSpec.DEFAULT_WATER_GOAL} ml",
-                        fontSize = 11.sp, color = TextSecondary)
+                    if (settings.widgetShowWater) {
+                        Spacer(Modifier.width(6.dp))
+                        Column(
+                            modifier = Modifier.width(68.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(
+                                modifier = Modifier.size(width = 40.dp, height = 84.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color(0xFF97D3EE).copy(alpha = 0.55f))
+                                    .border(1.dp, Color(0xFFBCDCEA), RoundedCornerShape(6.dp))
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(text = "${WidgetSpec.SAMPLE_WATER}/${WidgetSpec.DEFAULT_WATER_GOAL}ml",
+                                fontSize = 8.sp, color = TextSecondary, maxLines = 1)
+                        }
+                    }
                 }
             }
 
@@ -308,7 +325,7 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
                 onAdd = { requestPin(context, CalendarWidgetReceiver::class.java, WidgetTarget.CALENDAR) },
                 previewAlpha = settings.widgetAlpha / 100f
             ) {
-                CalendarPreview(weekStartDay = settings.weekStartDay)
+                CalendarPreview(weekStartDay = settings.weekStartDay, alpha = settings.widgetAlpha / 100f)
             }
 
             Spacer(Modifier.height(Dimens.Gap))
@@ -485,7 +502,8 @@ private fun MiniBar(
     val progress = com.qingji.app.widget.WidgetProgress.fraction(current, goal)
     Column(modifier = modifier) {
         Text(text = label, fontSize = 10.sp, color = TextSecondary)
-        Spacer(Modifier.height(3.dp))
+        Text(text = "$current", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+        Spacer(Modifier.height(1.dp))
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -535,7 +553,7 @@ private fun requestPin(context: Context, receiver: Class<*>, target: WidgetTarge
 
 /** 日历小组件预览：与真实 Glance 同款单层浅蓝圆角底/细分隔线/两字胶囊，示例胶囊固定挂在 8/18 日。 */
 @Composable
-private fun CalendarPreview(weekStartDay: Int) {
+private fun CalendarPreview(weekStartDay: Int, alpha: Float = 1f) {
     val today = com.qingji.app.domain.AppClock.today()
     val month = java.time.YearMonth.from(today)
     val dates = com.qingji.app.widget.CalendarWidgetLogic.gridDates(month, weekStartDay)
@@ -543,7 +561,7 @@ private fun CalendarPreview(weekStartDay: Int) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(WidgetSpec.CALENDAR_CORNER_DP.dp))
-            .background(WidgetSpec.CALENDAR_BG)
+            .background(WidgetSpec.CALENDAR_BG.copy(alpha = alpha.coerceIn(0f, 1f)))
             .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
         Row(

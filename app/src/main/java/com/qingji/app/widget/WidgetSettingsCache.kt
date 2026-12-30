@@ -89,8 +89,41 @@ object WidgetSettingsCache {
         SettingsStore.observe(context.applicationContext).first()
     }
 
-    suspend fun warmUp(context: Context) = store.warmUp(context)
-    suspend fun get(context: Context): QingJiSettings = store.get(context)
+    suspend fun warmUp(context: Context) { store.warmUp(context); store.peek()?.let { mirror(context, it) } }
+    suspend fun get(context: Context): QingJiSettings = store.get(context).also { mirror(context, it) }
     fun invalidate() = store.invalidate()
-    fun peek(): QingJiSettings? = store.peek()
+
+    /**
+     * 首帧同步窥探：进程缓存未命中时读同步镜像（SharedPreferences），
+     * 不等 DataStore 也不回退到 100% 不透明默认外观——那正是桌面变纯白、
+     * 透明度设置失效的根因。镜像只存小组件外观字段，设置每次回源成功即刷新。
+     */
+    fun peek(context: Context): QingJiSettings? = store.peek() ?: readMirror(context)
+
+    private fun mirror(context: Context, s: QingJiSettings) {
+        runCatching {
+            context.applicationContext.getSharedPreferences(MIRROR, Context.MODE_PRIVATE).edit()
+                .putInt("alpha", s.widgetAlpha)
+                .putBoolean("water", s.widgetShowWater)
+                .putBoolean("macro", s.widgetShowMacro)
+                .putBoolean("weight", s.widgetShowWeight)
+                .putInt("weekStart", s.weekStartDay)
+                .putString("lang", s.uiLanguage)
+                .apply()
+        }
+    }
+
+    private fun readMirror(context: Context): QingJiSettings? = runCatching {
+        val p = context.applicationContext.getSharedPreferences(MIRROR, Context.MODE_PRIVATE)
+        if (!p.contains("alpha")) null else QingJiSettings(
+            widgetAlpha = p.getInt("alpha", 100),
+            widgetShowWater = p.getBoolean("water", true),
+            widgetShowMacro = p.getBoolean("macro", true),
+            widgetShowWeight = p.getBoolean("weight", true),
+            weekStartDay = p.getInt("weekStart", 1),
+            uiLanguage = p.getString("lang", "zh") ?: "zh"
+        )
+    }.getOrNull()
+
+    private const val MIRROR = "widget_appearance_mirror"
 }

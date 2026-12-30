@@ -77,14 +77,14 @@ class CalendarWidget : QingJiGlanceWidget() {
         // 壳先行：外观/周起始只窥探缓存，标签用进程缓存；未命中先画空日历，
         // 后台现查填缓存后重绘，首帧不等 DataStore/Room。
         val appearance = widgetAppearanceShell(context, "calendar:$id") { CalendarWidget().update(context, id) }
-        val settings = WidgetSettingsCache.peek()
+        val settings = WidgetSettingsCache.peek(context)
         val weekStartDay = WeekStart.normalize(settings?.weekStartDay)
         val today = AppClock.today()
-        val loaded = CalendarWidgetCache.peek(today) ?: CalendarLoaded(emptyMap(), failed = false)
-        if (CalendarWidgetCache.peek(today) == null) {
+        val loaded = CalendarWidgetCache.peek(context, today) ?: CalendarLoaded(emptyMap(), failed = false)
+        if (CalendarWidgetCache.peek(context, today) == null) {
             WidgetShellRefresh.schedule("calendar:$id") {
                 WidgetSettingsCache.warmUp(context)
-                CalendarWidgetCache.put(today, loadCalendarLabels(context))
+                CalendarWidgetCache.put(context, today, loadCalendarLabels(context))
                 CalendarWidget().update(context, id)
             }
         }
@@ -109,9 +109,33 @@ class CalendarWidget : QingJiGlanceWidget() {
 
 internal object CalendarWidgetCache {
     @Volatile private var entry: Pair<LocalDate, CalendarLoaded>? = null
-    fun peek(today: LocalDate): CalendarLoaded? = entry?.takeIf { it.first == today }?.second
-    fun put(today: LocalDate, loaded: CalendarLoaded) { entry = today to loaded }
+    // 进程缓存未命中读同步镜像：首帧就有训练胶囊，不等后台现查
+    // （进程被冻结时后台重绘可能迟迟不来，胶囊就一直缺席）。
+    fun peek(context: Context, today: LocalDate): CalendarLoaded? =
+        entry?.takeIf { it.first == today }?.second ?: readMirror(context, today)
+    fun put(context: Context, today: LocalDate, loaded: CalendarLoaded) {
+        entry = today to loaded
+        runCatching {
+            val encoded = loaded.labelsByDate.entries.joinToString(";") { (d, labels) ->
+                "$d:${labels.joinToString(",")}"
+            }
+            context.applicationContext.getSharedPreferences(MIRROR, Context.MODE_PRIVATE).edit()
+                .putString("date", today.toString()).putString("labels", encoded).apply()
+        }
+    }
     fun clear() { entry = null }
+    private fun readMirror(context: Context, today: LocalDate): CalendarLoaded? = runCatching {
+        val p = context.applicationContext.getSharedPreferences(MIRROR, Context.MODE_PRIVATE)
+        if (p.getString("date", null) != today.toString()) null else {
+            val raw = p.getString("labels", "").orEmpty()
+            val map = if (raw.isBlank()) emptyMap() else raw.split(";").associate { part ->
+                val d = LocalDate.parse(part.substringBefore(":"))
+                d to part.substringAfter(":", "").split(",").filter { it.isNotBlank() }
+            }
+            CalendarLoaded(map, failed = false)
+        }
+    }.getOrNull()
+    private const val MIRROR = "widget_calendar_mirror"
 }
 
 internal data class CalendarLoaded(

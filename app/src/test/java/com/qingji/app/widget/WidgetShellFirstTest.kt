@@ -35,6 +35,22 @@ class WidgetShellFirstTest {
     }
 
     @Test
+    fun `外观与胶囊首帧读同步镜像不回退不透明默认`() {
+        val cache = src("src/main/java/com/qingji/app/widget/WidgetSettingsCache.kt")
+        assertTrue(cache.contains("widget_appearance_mirror"))
+        assertTrue(cache.contains("readMirror(context)"))
+        val widgets = src("src/main/java/com/qingji/app/widget/QingJiWidgets.kt")
+        assertTrue(widgets.contains("WidgetSettingsCache.peek(context)"))
+        assertFalse(widgets.contains("数据较旧"))
+        assertTrue(widgets.contains("val withWater = appearance.showWater"))
+        assertTrue(widgets.contains("appearance.showMacro"))
+        val calendar = src("src/main/java/com/qingji/app/widget/CalendarWidget.kt")
+        assertTrue(calendar.contains("widget_calendar_mirror"))
+        val preview = src("src/main/java/com/qingji/app/ui/screen/WidgetSettingsScreen.kt")
+        assertTrue(preview.contains("CALENDAR_BG.copy(alpha"))
+    }
+
+    @Test
     fun `后台现查节流窗口`() {
         assertTrue(WidgetShellRefresh.shouldSchedule(null, 1_000L, 30_000L))
         assertFalse(WidgetShellRefresh.shouldSchedule(1_000L, 20_000L, 30_000L))
