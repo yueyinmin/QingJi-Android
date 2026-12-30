@@ -231,7 +231,9 @@ class DefaultHealthDataRepository(
             if (localOfDay != null) {
                 nights += SleepNight(
                     date = date,
-                    totalMinutes = localOfDay.sumOf { it.durationMinutes + it.napMinutes },
+                    // 手动优先：同日手动与同步并存只算手动，不双计
+                    totalMinutes = (localOfDay.filter { it.sourceType == com.qingji.app.data.local.entity.SleepRecordEntity.SOURCE_MANUAL }
+                        .ifEmpty { localOfDay }).sumOf { it.durationMinutes + it.napMinutes },
                     deepMinutes = null,
                     remMinutes = null,
                     source = HealthDataSource.LOCAL_QINGJI

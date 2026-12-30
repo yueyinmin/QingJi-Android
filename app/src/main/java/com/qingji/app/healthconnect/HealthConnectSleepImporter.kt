@@ -43,12 +43,26 @@ class HealthConnectSleepImporter(context: Context) {
         var removed = 0
         var error = ""
 
-        // 该日已有的 HC 来源记录（用于清理源端已删除的）
+        // 主导来源 + 同来源相邻段合并：多段一晚只落一条主睡眠，
+        // 顶部（最长一段）与趋势（当日相加）口径一致，不再截断起床时间。
+        val merged = SleepSegmentMerger.merge(date, rows)
+        if (rows.isNotEmpty()) {
+            val fmt = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+            fun hhmm(ms: Long) = java.time.Instant.ofEpochMilli(ms)
+                .atZone(java.time.ZoneId.systemDefault()).format(fmt)
+            val detail = merged.joinToString("; ") {
+                "${it.sourcePackage} 段数=${it.segmentCount} ${hhmm(it.startTime)}-${hhmm(it.endTime)} 实际=${it.durationMinutes}分"
+            }
+            com.qingji.app.util.AppErrorLog.recordThrottled(
+                "健康同步/睡眠导入",
+                "$date 外部段=${rows.size} 来源=${rows.map { it.sourcePackage }.distinct()} 合并=${merged.size}条 $detail"
+            )
+        }
+
+        // 该日已有的 HC 来源记录（用于清理旧分段/源端已删除；手动记录不动）
         val existing = dao.findRange(date.toString(), date.toString())
             .filter { it.sourceType == SleepRecordEntity.SOURCE_HEALTH_CONNECT }
-        fun stableId(row: com.qingji.app.data.local.entity.ExternalHealthRecordEntity) =
-            row.externalRecordId.ifBlank { "fp:" + row.fingerprint }
-        val activeIds = rows.map { stableId(it) }.toSet()
+        val activeIds = merged.map { it.externalId }.toSet()
 
         // 外部行全空可能是撤权/未授权被清理，不代表源端删除，不能连带删本地已导入睡眠。
         if (rows.isNotEmpty()) existing.filter { it.externalId !in activeIds }.forEach {
@@ -56,21 +70,19 @@ class HealthConnectSleepImporter(context: Context) {
                 .onSuccess { removed++ }
         }
 
-        rows.forEach { row ->
-            val durationMinutes = row.primaryValue.toInt().coerceAtLeast(0)
-            if (durationMinutes <= 0) return@forEach
+        merged.forEach { m ->
             val entity = SleepRecordEntity(
                 date = date,
-                startTime = row.startTime,
-                endTime = row.endTime,
-                durationMinutes = durationMinutes,
+                startTime = m.startTime,
+                endTime = m.endTime,
+                durationMinutes = m.durationMinutes,
                 quality = 0,
                 morningFeeling = 0,
                 wakeCount = 0,
                 napMinutes = 0,
-                note = "来自 ${row.sourcePackage}",
+                note = "来自 ${m.sourcePackage}",
                 sourceType = SleepRecordEntity.SOURCE_HEALTH_CONNECT,
-                externalId = stableId(row),
+                externalId = m.externalId,
                 createdAt = System.currentTimeMillis(),
                 updatedAt = System.currentTimeMillis()
             )
@@ -82,7 +94,7 @@ class HealthConnectSleepImporter(context: Context) {
                 } else if (old.startTime != entity.startTime || old.endTime != entity.endTime ||
                     old.durationMinutes != entity.durationMinutes
                 ) {
-                    // 手表常先写粗略段、后修正起止；只 INSERT 会永远停在第一版，必须覆盖更新。
+                    // 手表常先写粗略段、后修正起止/补段；合并 id 稳定，必须覆盖更新。
                     // 保留用户补的质量/感受/备注，只刷设备给的时间与时长。
                     dao.update(entity.copy(
                         id = old.id, quality = old.quality, morningFeeling = old.morningFeeling,

@@ -24,6 +24,7 @@ class ExternalHealthAggregatorTest {
         value: Double,
         id: String = "r-$pkg-$type-$value",
         start: Long = 1_000L,
+        end: Long = start + 60_000,
         secondary: Double? = null,
         tertiary: Double? = null
     ) = ExternalHealthRecordEntity(
@@ -33,7 +34,7 @@ class ExternalHealthAggregatorTest {
         externalRecordId = id,
         fingerprint = "$id-fp",
         startTime = start,
-        endTime = start + 60_000,
+        endTime = end,
         primaryValue = value,
         secondaryValue = secondary,
         tertiaryValue = tertiary,
@@ -73,10 +74,13 @@ class ExternalHealthAggregatorTest {
     }
 
     @Test
-    fun `睡眠取最长一段作为主睡眠并带深睡REM`() {
+    fun `睡眠取合并后最长一簇作为主睡眠并带深睡REM`() {
+        // 主睡眠 00:00–08:00（实际470分）与午睡 13:00–14:00 间隔>60分，独立成簇
         val rows = listOf(
-            rec(HealthConnectDataTypes.SLEEP, "com.oplus.healthservice", 60.0, id = "nap", secondary = 0.0),
-            rec(HealthConnectDataTypes.SLEEP, "com.oplus.healthservice", 470.0, id = "main", secondary = 95.0, tertiary = 80.0)
+            rec(HealthConnectDataTypes.SLEEP, "com.oplus.healthservice", 60.0, id = "nap",
+                start = 13 * 3600_000L, end = 14 * 3600_000L, secondary = 0.0),
+            rec(HealthConnectDataTypes.SLEEP, "com.oplus.healthservice", 470.0, id = "main",
+                start = 0L, end = 8 * 3600_000L, secondary = 95.0, tertiary = 80.0)
         )
         val agg = ExternalHealthAggregator.aggregate(date, rows)
         assertEquals(470.0, agg.sleepMinutes, 0.001)

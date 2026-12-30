@@ -69,7 +69,7 @@ object HealthConnectRecordMapper {
             recordDate = dateOf(span, isSleep = type == HealthConnectDataTypes.SLEEP, zone = zone),
             sourcePackage = pkg,
             externalRecordId = recordId,
-            fingerprint = fingerprint(type, pkg, recordId, startMs, endMs, values.primary),
+            fingerprint = fingerprint(type, pkg, recordId, startMs, endMs, values.primary, values.extra),
             startTime = startMs,
             endTime = endMs,
             primaryValue = values.primary,
@@ -95,9 +95,13 @@ object HealthConnectRecordMapper {
         externalRecordId: String,
         startMs: Long,
         endMs: Long,
-        primaryValue: Double
+        primaryValue: Double,
+        extra: String = ""
     ): String {
-        val raw = "$type|$sourcePackage|$externalRecordId|$startMs|$endMs|$primaryValue"
+        // extra 纳入指纹：睡眠源端只修正阶段（深睡/REM/清醒）、起止不变时也要识别为新版本，
+        // 否则阶段数据永远停在第一版。无 extra 的类型指纹与旧版一致。
+        val raw = if (extra.isEmpty()) "$type|$sourcePackage|$externalRecordId|$startMs|$endMs|$primaryValue"
+        else "$type|$sourcePackage|$externalRecordId|$startMs|$endMs|$primaryValue|$extra"
         val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
         return digest.joinToString("") { "%02x".format(it) }
     }
@@ -151,16 +155,23 @@ object HealthConnectRecordMapper {
         )
 
         is SleepSessionRecord -> {
-            val total = minutes(record.startTime, record.endTime)
+            val span = minutes(record.startTime, record.endTime)
             val deep = stageMinutes(record, SleepSessionRecord.STAGE_TYPE_DEEP)
             val rem = stageMinutes(record, SleepSessionRecord.STAGE_TYPE_REM)
-            val awake = stageMinutes(record, SleepSessionRecord.STAGE_TYPE_AWAKE)
+            val light = stageMinutes(record, SleepSessionRecord.STAGE_TYPE_LIGHT)
+            val sleeping = stageMinutes(record, SleepSessionRecord.STAGE_TYPE_SLEEPING)
+            // 清醒/离床/床上清醒都不算实际睡眠；无阶段数据时才用区间跨度。
+            val awake = stageMinutes(record, SleepSessionRecord.STAGE_TYPE_AWAKE) +
+                stageMinutes(record, SleepSessionRecord.STAGE_TYPE_OUT_OF_BED) +
+                stageMinutes(record, SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED)
+            val actual = if (record.stages.isEmpty()) span else (span - awake).coerceAtLeast(0.0)
             RecordValues(
-                total,
+                actual,
                 deep.takeIf { it > 0 },
                 rem.takeIf { it > 0 },
                 ExternalHealthRecordEntity.UNIT_MINUTES,
-                if (awake > 0) """{"awakeMinutes":${awake.toLong()}}""" else ""
+                if (record.stages.isEmpty()) "" else
+                    """{"awakeMinutes":${awake.toLong()},"deepMinutes":${deep.toLong()},"remMinutes":${rem.toLong()},"lightMinutes":${light.toLong()},"sleepingMinutes":${sleeping.toLong()},"spanMinutes":${span.toLong()}}"""
             )
         }
 

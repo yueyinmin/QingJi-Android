@@ -3589,8 +3589,9 @@ class QingJiRepository(
         val trendDays = trendFood.map { it.date }.distinct().size
         val dayDiaries = db.diaryDao().observeRange(date, date).first()
         val dayMood = dayDiaries.maxByOrNull { it.updatedAt }
-        val daySleepMin = db.sleepDao().findRange(date.toString(), date.toString())
-            .sumOf { it.durationMinutes }.takeIf { it > 0 }
+        val daySleepMin = com.qingji.app.domain.SleepDayTotal.minutesOf(
+            db.sleepDao().findRange(date.toString(), date.toString())
+        ).takeIf { it > 0 }
         return buildString {
             append("【${if (isToday) "今日复盘" else "历史复盘"}】分析日期：$date（$dayLabel）。")
             append(profileFacts(profile, latestWeight?.weightKg, date))
@@ -3659,7 +3660,7 @@ class QingJiRepository(
         val moodByDay = weekDiaries.groupBy { it.date }
             .mapValues { (_, list) -> list.maxByOrNull { it.updatedAt } }
         val sleepByDay = db.sleepDao().findRange(from.toString(), today.toString())
-            .groupBy { it.date }.mapValues { e -> e.value.sumOf { it.durationMinutes } }
+            .groupBy { it.date }.mapValues { e -> com.qingji.app.domain.SleepDayTotal.minutesOf(e.value) }
         val days = (0..6).map { from.plusDays(it.toLong()) }
         val foodDays = days.filter { foodByDay[it]?.isNotEmpty() == true }
         val total = logs.sumOf { it.kcal }

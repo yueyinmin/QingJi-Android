@@ -51,7 +51,7 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
             val exByDay = exercises.groupBy { it.date }
                 .mapValues { e -> e.value.sumOf { it.minutes } }
             val sleepByDay = sleeps.groupBy { it.date }
-                .mapValues { e -> e.value.sumOf { it.durationMinutes } }
+                .mapValues { e -> com.qingji.app.domain.SleepDayTotal.minutesOf(e.value) }
             (foodByDay.keys + exByDay.keys + sleepByDay.keys).associateWith { day ->
                 DiaryRules.DayActivity(
                     foodKcal = foodByDay[day],

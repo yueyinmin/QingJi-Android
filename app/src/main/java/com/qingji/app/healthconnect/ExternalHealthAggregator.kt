@@ -18,7 +18,7 @@ import java.time.ZoneId
  * 3. 其它来源的数据保留在库里，只是不进统计，UI 可显示「还有 N 个来源」；
  * 4. 权重类（体重/体脂）不求和，取当日最晚一条；
  * 5. 心率不求和，取均值；
- * 6. 睡眠取主导来源里最长的一段作为主睡眠，深睡/REM 取该段的明细。
+ * 6. 睡眠取主导来源相邻段合并后的最长一簇作为主睡眠，深睡/REM 取该簇合计。
  */
 object ExternalHealthAggregator {
 
@@ -85,11 +85,11 @@ object ExternalHealthAggregator {
                 .sumOf { it.secondaryValue ?: 0.0 }
         } ?: 0.0
 
-        // 睡眠：主导来源内取最长一段为主睡眠
+        // 睡眠：主导来源相邻段合并后取最长一簇为主睡眠（与 sleep_record 导入同口径，
+        // 多段一晚不再只算最长一段截断起床时间；primary 已是扣清醒的实际睡眠）
         val sleepRows = of(HealthConnectDataTypes.SLEEP)
-        val sleepBySource = sleepRows.groupBy { it.sourcePackage }
-        val sleepSource = sleepBySource.maxByOrNull { entry -> entry.value.sumOf { it.primaryValue } }
-        val mainSleep = sleepSource?.value?.maxByOrNull { it.primaryValue }
+        val mergedSleep = SleepSegmentMerger.merge(date, sleepRows)
+        val mainSleep = mergedSleep.maxByOrNull { it.durationMinutes }
 
         // 体重：不求和，取当日最晚一条
         val weight = of(HealthConnectDataTypes.WEIGHT).maxByOrNull { it.startTime }
@@ -109,10 +109,10 @@ object ExternalHealthAggregator {
             exerciseMinutes = exercise?.total ?: 0.0,
             exerciseSessions = of(HealthConnectDataTypes.EXERCISE).size,
             exerciseSource = exercise?.sourcePackage.orEmpty(),
-            sleepMinutes = mainSleep?.primaryValue ?: 0.0,
-            sleepDeepMinutes = mainSleep?.secondaryValue ?: 0.0,
-            sleepRemMinutes = mainSleep?.tertiaryValue ?: 0.0,
-            sleepSource = sleepSource?.key.orEmpty(),
+            sleepMinutes = mainSleep?.durationMinutes?.toDouble() ?: 0.0,
+            sleepDeepMinutes = mainSleep?.deepMinutes ?: 0.0,
+            sleepRemMinutes = mainSleep?.remMinutes ?: 0.0,
+            sleepSource = mainSleep?.sourcePackage.orEmpty(),
             nutritionKcal = nutrition?.total ?: 0.0,
             nutritionSource = nutrition?.sourcePackage.orEmpty(),
             hydrationMl = hydration?.total ?: 0.0,

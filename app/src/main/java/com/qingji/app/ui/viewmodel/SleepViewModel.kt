@@ -197,7 +197,7 @@ data class SleepTrendStats(
             val byDate = records.groupBy { it.date }
             val days = (n - 1 downTo 0).map { offset ->
                 val d = today.minusDays(offset.toLong())
-                val hours = byDate[d]?.sumOf { it.durationMinutes }?.div(60.0)
+                val hours = byDate[d]?.let { com.qingji.app.domain.SleepDayTotal.minutesOf(it) }?.div(60.0)
                 d to hours
             }
             val hoursList = days.mapNotNull { it.second }

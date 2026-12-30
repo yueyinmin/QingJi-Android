@@ -55,9 +55,12 @@ interface SleepDao {
     suspend fun clearAll()
 
     /** 健康体系 V1.1：当日睡眠轻量聚合（归属日期 = 起床日期），供每日汇总共用。 */
+    // 手动优先：同日有手动记录时只算手动，不与 Health Connect 导入双计。
     @Query(
         "SELECT COUNT(*) AS count, " +
-        "COALESCE(SUM(durationMinutes),0) AS minutesSum " +
+        "COALESCE(SUM(CASE WHEN sourceType = 'MANUAL' OR NOT EXISTS " +
+        "(SELECT 1 FROM sleep_record m WHERE m.date = sleep_record.date AND m.sourceType = 'MANUAL') " +
+        "THEN durationMinutes ELSE 0 END),0) AS minutesSum " +
         "FROM sleep_record WHERE date = :date"
     )
     suspend fun dayAggregate(date: String): SleepDayAgg?
