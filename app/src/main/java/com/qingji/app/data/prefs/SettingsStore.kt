@@ -658,6 +658,7 @@ object SettingsStore {
 
     /** 单页重看：只清这一条 Spotlight 完成标记。 */
     suspend fun resetGuide(context: Context, guideKey: String) {
+        com.qingji.app.ui.guide.GuideCompletionMirror.clear(context, guideKey)
         context.settingsDataStore.edit { p ->
             val done = (p[SettingsKeys.COMPLETED_GUIDES]
                 ?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toMutableSet()
@@ -671,6 +672,7 @@ object SettingsStore {
 
     /** 设置页重看：只清 Spotlight 完成集，不动 onboardingDone 与版本更新已读标记。 */
     suspend fun resetGuides(context: Context) {
+        com.qingji.app.ui.guide.GuideCompletionMirror.clear(context)
         context.settingsDataStore.edit { p ->
             p.remove(SettingsKeys.COMPLETED_GUIDES)
             p[SettingsKeys.AI_CONFIG_GUIDE_SEEN] = false

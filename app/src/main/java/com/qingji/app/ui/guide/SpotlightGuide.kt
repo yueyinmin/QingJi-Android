@@ -75,6 +75,38 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/**
+ * 完成标记同步镜像：DataStore 落盘与设置流回灌都是异步的，宿主按路由
+ * 重挂时若只认 settings.completedGuides，标记还没回灌就会反复触发。
+ * 完成当刻同步写进程集 + SharedPreferences，宿主先查镜像；重看时清镜像。
+ */
+object GuideCompletionMirror {
+    private val done = mutableSetOf<String>()
+    fun mark(context: android.content.Context, key: String) {
+        done += key
+        runCatching {
+            context.applicationContext.getSharedPreferences("guide_completed_mirror", android.content.Context.MODE_PRIVATE)
+                .edit().putStringSet("done", done.toSet()).apply()
+        }
+    }
+    fun clear(context: android.content.Context, key: String? = null) {
+        if (key == null) done.clear() else done -= key
+        runCatching {
+            context.applicationContext.getSharedPreferences("guide_completed_mirror", android.content.Context.MODE_PRIVATE)
+                .edit().putStringSet("done", done.toSet()).apply()
+        }
+    }
+    fun isDone(context: android.content.Context, key: String): Boolean {
+        if (key in done) return true
+        val persisted = runCatching {
+            context.applicationContext.getSharedPreferences("guide_completed_mirror", android.content.Context.MODE_PRIVATE)
+                .getStringSet("done", emptySet()).orEmpty()
+        }.getOrDefault(emptySet())
+        done += persisted
+        return key in done
+    }
+}
+
 enum class GuideId(val key: String) {
     AI_CONFIG("ai_config"), AI_CHAT("ai_chat"), FOOD_CALENDAR("food_calendar"),
     HOME("home"), PROGRESS("progress"), FASTING("fasting"),
@@ -385,7 +417,7 @@ fun SpotlightGuideHost(
         if (blocked) return@LaunchedEffect
         if (!settings.onboardingDone) return@LaunchedEffect
         val replayPending = forceReplay || GuideReplayRequests.hasPending(guideId)
-        if (!replayPending && guideId.key in settings.completedGuides) return@LaunchedEffect
+        if (!replayPending && (guideId.key in settings.completedGuides || GuideCompletionMirror.isDone(context, guideId.key))) return@LaunchedEffect
         if (!replayPending && state != GuideState.Idle) return@LaunchedEffect
         // 等页面转场落定再 prepare；锚点稳定门控会兜住残余移动。
         delay(delayMs)
@@ -445,6 +477,7 @@ fun SpotlightGuideHost(
     LaunchedEffect(state) {
         if (state == GuideState.Done) {
             if (GuideStateMachine.shouldMarkCompleted(shownStepCount, userDismissed)) {
+                GuideCompletionMirror.mark(context, guideId.key)
                 SettingsStore.markGuideCompleted(context, guideId.key)
             }
             onFinished()

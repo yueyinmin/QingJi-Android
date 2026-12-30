@@ -423,7 +423,10 @@ fun QuickActionColumn(
             dockedSide = if (settings.floatingQuickSide == "left") -1 else 1
             val widthPx = if (targetCollapsed) tabTouchWidthPx else buttonSizePx
             val heightPx = if (targetCollapsed) tabHeightPx else columnHeightPx
-            val restoredRight = quickActionClampAnchor(
+            val restoredRight = if (targetCollapsed) {
+                if (dockedSide < 0) tabTouchWidthPx + tabEdgeGapPx
+                else containerWidthPx - tabEdgeGapPx
+            } else quickActionClampAnchor(
                 quickActionPxFromPercent(settings.floatingQuickXPercent, containerWidthPx),
                 widthPx + marginPx, containerWidthPx - marginPx
             )
@@ -448,6 +451,8 @@ fun QuickActionColumn(
             }
             if (!anchorInit) {
                 val initRight = when {
+                    collapsed && dockedSide < 0 -> tabTouchWidthPx + tabEdgeGapPx
+                    collapsed -> containerWidthPx - tabEdgeGapPx
                     anchorRightPx.isNaN() && settings.floatingQuickXPercent >= 0 ->
                         quickActionClampAnchor(
                             quickActionPxFromPercent(
@@ -455,8 +460,6 @@ fun QuickActionColumn(
                             ),
                             currentWidthPx + marginPx, containerWidthPx - marginPx
                         )
-                    collapsed && dockedSide < 0 -> tabTouchWidthPx + tabEdgeGapPx
-                    collapsed -> containerWidthPx - tabEdgeGapPx
                     anchorRightPx.isNaN() -> defaultAnchorRightPx
                     else -> quickActionClampAnchor(
                         anchorRightPx, currentWidthPx + marginPx,
