@@ -17,9 +17,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -114,11 +116,22 @@ internal data class DayMixedLayer(
     val source: PolaroidSource
 )
 
-/** 单日混排聚合：叠放最多 3 层，超过 3 条角标显实际记录总数。 */
+/**
+ * A 版数量角标口径（2026-12-30 mulin 选定）：右上角蓝色角标只显
+ * 当天照片/记录实际总数，单张不显、多张才显；同图多道菜仍计总数，
+ * 沿用原角标「显实际总数」口径，只改阈值与位置。
+ */
+internal fun calendarPhotoCountBadgeCount(totalCount: Int): Int? =
+    totalCount.takeIf { it > 1 }
+
+/** 数量角标蓝：与预览 A 版一致，壁纸/深色上靠蓝底白字可读。 */
+internal val CalendarPhotoCountBadgeBlue = Color(0xFF2F6FED)
+
+/** 单日混排聚合：叠放最多 3 层，数量角标见 [calendarPhotoCountBadgeCount]。 */
 internal data class DayPolaroidSummary(
     val totalCount: Int,
     val visibleLogs: List<FoodLog>,
-    val overflowBadgeCount: Int?,
+    val photoCountBadgeCount: Int?,
     val layers: List<DayMixedLayer> = visibleLogs.map { DayMixedLayer(it, PolaroidSource.MinimalIcon) },
     val showDayOval: Boolean = totalCount == 0
 )
@@ -144,7 +157,7 @@ internal fun buildDayPolaroidSummary(
     return DayPolaroidSummary(
         totalCount = sorted.size,
         visibleLogs = visible.map { it.log },
-        overflowBadgeCount = if (sorted.size > 3) sorted.size else null,
+        photoCountBadgeCount = calendarPhotoCountBadgeCount(sorted.size),
         layers = visible,
         showDayOval = sorted.isEmpty()
     )
@@ -177,21 +190,42 @@ internal fun mixedLayerOffsetDp(slotIndex: Int, layerCount: Int): Pair<Float, Fl
  * 弹窗级不透明，自定义壁纸上也读得清），边框 BorderSubtle，
  * 极简态底色 SurfaceSelected。compact=格内叠放，expanded=浮层放大。
  * 原图坏/被删时 Coil onError 自动降级极简态，不留空白死框。
+ *
+ * A 版日期（2026-12-30 mulin 选定）：日期小字印在相纸顶部白边内左上
+ * （纸面不透明、字色 TextPrimary，浅色纸上深字、深色纸上浅字，
+ * 壁纸/深色下都可读），不再和数量挤成双角标；右上角蓝色角标只显
+ * 照片数量、单张不显（见 [calendarPhotoCountBadgeCount]）。
+ * 格内叠放时每层都预留同高顶部白边、只有最上层印日期与角标，
+ * 叠层边缘齐平；放大浮层同口径。
  */
 @Composable
 internal fun PolaroidCard(
     log: FoodLog,
     expanded: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    dateLabel: String? = null,
+    photoCountBadgeCount: Int? = null,
+    reserveDateStrip: Boolean = dateLabel != null
 ) {
     val lang = LocalUiLang.current
     var photoFailed by remember(log.id, log.imagePath, log.stickerPath) { mutableStateOf(false) }
     val source = remember(log.id, log.imagePath, log.stickerPath, log.stickerKind) { resolvePolaroidSource(log) }
     val shape = RoundedCornerShape(if (expanded) 10.dp else 4.dp)
     val pad = if (expanded) 14.dp else 3.dp
-    val bottomPad = if (expanded) 14.dp else 9.dp
+    // 有日期白边时顶部/底部收窄，给日期行腾高，格内总高不溢出
+    val topPad = when {
+        expanded && reserveDateStrip -> 10.dp
+        reserveDateStrip -> 2.dp
+        else -> pad
+    }
+    val bottomPad = when {
+        expanded -> 14.dp
+        reserveDateStrip -> 5.dp
+        else -> 9.dp
+    }
+    Box(modifier = modifier) {
     Column(
-        modifier = modifier
+        modifier = Modifier.fillMaxWidth()
             .shadow(
                 elevation = if (expanded) 18.dp else 4.dp,
                 shape = shape,
@@ -202,8 +236,29 @@ internal fun PolaroidCard(
             .clip(shape)
             .background(SurfaceElevated)
             .border(1.dp, BorderSubtle, shape)
-            .padding(start = pad, end = pad, top = pad, bottom = bottomPad)
+            .padding(start = pad, end = pad, top = topPad, bottom = bottomPad)
     ) {
+        if (reserveDateStrip) {
+            // 日期在相纸顶部白边内左上；非最上层只留白边不印字
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(if (expanded) 20.dp else 10.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (dateLabel != null) {
+                    Text(
+                        text = dateLabel,
+                        fontSize = if (expanded) 15.sp else 9.sp,
+                        lineHeight = if (expanded) 15.sp else 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary,
+                        maxLines = 1
+                    )
+                }
+            }
+            Spacer(Modifier.height(if (expanded) 8.dp else 1.dp))
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -255,6 +310,37 @@ internal fun PolaroidCard(
                 modifier = Modifier.fillMaxWidth()
             )
         }
+    }
+    // 右上角蓝色角标只显照片数量，单张不显；压在相纸角上随卡倾斜
+    photoCountBadgeCount?.takeIf { it > 1 }?.let { count ->
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset(
+                    x = if (expanded) 10.dp else 4.dp,
+                    y = if (expanded) (-10).dp else (-4).dp
+                )
+                .defaultMinSize(
+                    minWidth = if (expanded) 26.dp else 16.dp,
+                    minHeight = if (expanded) 26.dp else 16.dp
+                )
+                .clip(CircleShape)
+                .background(CalendarPhotoCountBadgeBlue)
+                .border(1.dp, SurfaceElevated, CircleShape)
+                .padding(horizontal = if (expanded) 7.dp else 4.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = count.toString(),
+                fontSize = if (expanded) 14.sp else 9.sp,
+                lineHeight = if (expanded) 14.sp else 9.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                maxLines = 1
+            )
+        }
+    }
     }
 }
 
@@ -392,6 +478,8 @@ internal fun FoodCalendarPolaroidPreview(
                 PolaroidCard(
                     log = log,
                     expanded = true,
+                    dateLabel = state.date.dayOfMonth.toString(),
+                    photoCountBadgeCount = calendarPhotoCountBadgeCount(state.logs.size),
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 340.dp)

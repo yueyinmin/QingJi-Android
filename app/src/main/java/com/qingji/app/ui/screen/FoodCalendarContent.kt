@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -70,7 +68,6 @@ import com.qingji.app.ui.i18n.LocalUiLang
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.QingJiGreen
-import com.qingji.app.ui.theme.SurfaceElevated
 import com.qingji.app.ui.theme.SurfaceVariant
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
@@ -146,10 +143,6 @@ internal fun calendarGrowthSpec(
     )
 }
 
-/** 计数角标只在超过叠层上限时出现，格内不常驻高噪数字章。 */
-internal fun calendarOverflowBadgeCount(totalCount: Int): Int? =
-    totalCount.takeIf { it > 3 }
-
 /** 选中/今天只画单层克制边框：选中略粗，今天细一档，不再双框叠加。 */
 internal fun calendarSelectionOutlineWidthDp(isSelected: Boolean, isToday: Boolean): Float = when {
     isSelected -> 1.5f
@@ -160,8 +153,9 @@ internal fun calendarSelectionOutlineWidthDp(isSelected: Boolean, isToday: Boole
 /**
  * v1.5.7 饮食日历（首页点日期进独立页，照片墙 A 版定版；日记第三 Tab 已删）。
  *
- * 月历圆格：有记录的日子格内放代表贴纸（无贴纸用食物 emoji 占位，
- * 墙和数据对得上），右上绿色角标是日期（几号）；生理期小点沿用共用组件，
+ * 月历格：有记录的日子格内叠放拍立得（原图优先、无原图图标），
+ * 日期小字在相纸顶部白边内左上、右上角蓝角标只显照片数量（单张不显，
+ * A 版 2026-12-30）；空日日期正常字色居中，未来日弱化。生理期小点沿用共用组件，
  * 未来日期不可点（不可记口径保留）。玻璃卡材质跟轻记调性，
  * 不照搬参考的米白实心。点日期下方出当天明细，点条目进餐详情。
  * 底部重力贴纸堆是下一批（第四批），本批先落月历与明细。
@@ -513,7 +507,7 @@ private fun FoodCalendarMixedCell(
             .clickable(enabled = !isFuture) { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        // 有素材日隐藏空日骨架；无素材日只留浅灰圆角与日期数字。
+        // 有素材日隐藏空日骨架；空日日期正常字色居中（不灰弱化），未来日才弱化。
         if (summary.showDayOval) {
             Box(
                 modifier = Modifier
@@ -568,7 +562,19 @@ private fun FoodCalendarMixedCell(
                         PolaroidSource.MinimalIcon -> PolaroidCard(
                             log = layer.log,
                             expanded = false,
-                            modifier = layerModifier.width(layerWidth)
+                            modifier = layerModifier.width(layerWidth),
+                            // A 版：每层预留顶部白边，只有最上层印日期与数量角标
+                            dateLabel = if (slot == summary.layers.lastIndex) {
+                                date.dayOfMonth.toString()
+                            } else {
+                                null
+                            },
+                            photoCountBadgeCount = if (slot == summary.layers.lastIndex) {
+                                summary.photoCountBadgeCount
+                            } else {
+                                null
+                            },
+                            reserveDateStrip = true
                         )
                     }
                 }
@@ -583,48 +589,7 @@ private fun FoodCalendarMixedCell(
                 CyclePeriodDot(mark = cycleMark)
             }
         }
-        if (logs.isNotEmpty()) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 4.dp, end = 4.dp)
-                    .defaultMinSize(minWidth = 14.dp, minHeight = 14.dp)
-                    .clip(CircleShape)
-                    .background(SurfaceElevated.copy(alpha = 0.92f))
-                    .padding(horizontal = 3.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = date.dayOfMonth.toString(),
-                    fontSize = 9.sp, lineHeight = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextSecondary,
-                    textAlign = TextAlign.Center
-                )
-            }
-        }
-        calendarOverflowBadgeCount(summary.totalCount)?.let { count ->
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(bottom = 4.dp, end = 4.dp)
-                    .defaultMinSize(minWidth = 14.dp, minHeight = 14.dp)
-                    .clip(CircleShape)
-                    .background(SurfaceElevated.copy(alpha = 0.92f))
-                    .padding(horizontal = 4.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = count.toString(),
-                    fontSize = 8.sp, lineHeight = 8.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextSecondary,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1
-                )
-            }
-        }
-        // 选中/今天描边最后画，压在叠层、日期与数量角标之上；
+        // 选中/今天描边最后画，置顶压在叠层与右上角数量角标之上，不被遮挡；
         // 外扩圆角收在格内，不被邻格裁切。选中+今天双层区分。
         if (isSelected || isToday) {
             Box(

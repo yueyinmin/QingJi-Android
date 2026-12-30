@@ -4,7 +4,7 @@ import com.qingji.app.data.local.entity.FoodLog
 import com.qingji.app.data.prefs.FoodCalendarDisplayMode
 import com.qingji.app.ui.screen.PolaroidSource
 import com.qingji.app.ui.screen.calendarGrowthSpec
-import com.qingji.app.ui.screen.calendarOverflowBadgeCount
+import com.qingji.app.ui.screen.calendarPhotoCountBadgeCount
 import com.qingji.app.ui.screen.calendarSelectionOutlineWidthDp
 import com.qingji.app.ui.screen.buildDayPolaroidSummary
 import com.qingji.app.ui.screen.polaroidCellRotationDeg
@@ -13,6 +13,7 @@ import com.qingji.app.ui.screen.mixedLayerRotationDeg
 import com.qingji.app.ui.screen.resolvePolaroidSource
 import com.qingji.app.ui.screen.indicatorPageForX
 import com.qingji.app.ui.screen.indicatorWindow
+import java.io.File
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -48,19 +49,23 @@ class FoodCalendarPolaroidTest {
 
     @Test
     fun stackCapsAtThreeAndBadgeShowsActualTotal() {
+        // A 版角标：单张不显，多张显实际总数（2/3 张也显，不再等溢出）
         assertEquals(0, buildDayPolaroidSummary(emptyList()).totalCount)
-        assertNull(buildDayPolaroidSummary(emptyList()).overflowBadgeCount)
-        for (n in listOf(1, 2, 3)) {
+        assertNull(buildDayPolaroidSummary(emptyList()).photoCountBadgeCount)
+        val one = buildDayPolaroidSummary(listOf(log(1)))
+        assertEquals(1, one.visibleLogs.size)
+        assertNull(one.photoCountBadgeCount)
+        for (n in listOf(2, 3)) {
             val s = buildDayPolaroidSummary((1..n).map { log(it.toLong()) })
             assertEquals(n, s.visibleLogs.size)
-            assertNull(s.overflowBadgeCount)
+            assertEquals(n, s.photoCountBadgeCount)
         }
         val four = buildDayPolaroidSummary((1..4).map { log(it.toLong()) })
         assertEquals(3, four.visibleLogs.size)
-        assertEquals(4, four.overflowBadgeCount)
+        assertEquals(4, four.photoCountBadgeCount)
         val six = buildDayPolaroidSummary((1..6).map { log(it.toLong()) })
         assertEquals(3, six.visibleLogs.size)
-        assertEquals(6, six.overflowBadgeCount)
+        assertEquals(6, six.photoCountBadgeCount)
     }
 
     @Test
@@ -105,12 +110,12 @@ class FoodCalendarPolaroidTest {
         val s = buildDayPolaroidSummary(logs) { true }
         assertEquals(listOf(1L, 4L, 5L), s.visibleLogs.map { it.id })
         assertEquals(5, s.totalCount)
-        assertEquals(5, s.overflowBadgeCount)
+        assertEquals(5, s.photoCountBadgeCount)
         assertEquals(PolaroidSource.MinimalIcon, resolvePolaroidSource(logs[3]) { true })
-        // 三道同图：只叠一张，不出溢出角标（总数 3）
+        // 三道同图：只叠一张，角标仍显实际总数 3（A 版多张即显）
         val three = buildDayPolaroidSummary(logs.take(3)) { true }
         assertEquals(listOf(1L), three.visibleLogs.map { it.id })
-        assertNull(three.overflowBadgeCount)
+        assertEquals(3, three.photoCountBadgeCount)
     }
 
     @Test
@@ -148,7 +153,7 @@ class FoodCalendarPolaroidTest {
         // 同一原图只叠一张拍立得；同名无图餐各自图标拍立得保留
         assertEquals(listOf(1L, 3L, 4L), summary.visibleLogs.map { it.id })
         assertEquals(4, summary.totalCount)
-        assertEquals(4, summary.overflowBadgeCount)
+        assertEquals(4, summary.photoCountBadgeCount)
     }
 
     @Test
@@ -186,10 +191,12 @@ class FoodCalendarPolaroidTest {
         }
     }
     @Test
-    fun overflowBadgeAndSelectionOutlineAreLowNoiseSingleLayer() {
-        assertNull(calendarOverflowBadgeCount(0))
-        assertNull(calendarOverflowBadgeCount(3))
-        assertEquals(4, calendarOverflowBadgeCount(4))
+    fun photoCountBadgeSingleHiddenMultiShownAndSelectionOutlineSingleLayer() {
+        assertNull(calendarPhotoCountBadgeCount(0))
+        assertNull(calendarPhotoCountBadgeCount(1))
+        assertEquals(2, calendarPhotoCountBadgeCount(2))
+        assertEquals(3, calendarPhotoCountBadgeCount(3))
+        assertEquals(10, calendarPhotoCountBadgeCount(10))
         assertEquals(1.5f, calendarSelectionOutlineWidthDp(true, true), 0f)
         assertEquals(1.5f, calendarSelectionOutlineWidthDp(true, false), 0f)
         assertEquals(1f, calendarSelectionOutlineWidthDp(false, true), 0f)
@@ -209,5 +216,56 @@ class FoodCalendarPolaroidTest {
         assertEquals(0..2, indicatorWindow(3, 1))
     }
 
-}
 
+    private fun sourceOf(relative: String): String {
+        var dir = File(System.getProperty("user.dir"))
+        repeat(6) {
+            val candidate = File(dir, relative)
+            if (candidate.exists()) return candidate.readText()
+            dir = dir.parentFile ?: return ""
+        }
+        return ""
+    }
+
+    @Test
+    fun dateOnPolaroidTopStripBadgeTopRightEmptyDayNormalColor() {
+        val polaroid = sourceOf(
+            "app/src/main/java/com/qingji/app/ui/screen/FoodCalendarPolaroid.kt"
+        )
+        val content = sourceOf(
+            "app/src/main/java/com/qingji/app/ui/screen/FoodCalendarContent.kt"
+        )
+        assertTrue(polaroid.isNotEmpty() && content.isNotEmpty())
+        // 日期在相纸顶部白边内左上（CenterStart），字色随纸面 TextPrimary
+        assertTrue(polaroid.contains("contentAlignment = Alignment.CenterStart"))
+        assertTrue(polaroid.contains("text = dateLabel"))
+        // 右上角蓝角标只显数量，单张不显
+        assertTrue(polaroid.contains(".align(Alignment.TopEnd)"))
+        assertTrue(polaroid.contains("CalendarPhotoCountBadgeBlue"))
+        assertTrue(polaroid.contains("photoCountBadgeCount?.takeIf { it > 1 }"))
+        // 旧双角标（右上日期章/右下数量章）已删
+        assertTrue(!content.contains("calendarOverflowBadgeCount"))
+        assertTrue(!content.contains("Alignment.BottomEnd"))
+        // 格内只有最上层印日期与角标，每层预留白边
+        assertTrue(content.contains("slot == summary.layers.lastIndex"))
+        assertTrue(content.contains("reserveDateStrip = true"))
+        // 放大浮层同步日期左上与数量角标口径
+        assertTrue(polaroid.contains("dateLabel = state.date.dayOfMonth.toString()"))
+        assertTrue(
+            polaroid.contains(
+                "photoCountBadgeCount = calendarPhotoCountBadgeCount(state.logs.size)"
+            )
+        )
+        // 空日：日期居中、正常字色 TextPrimary，只有未来日弱化
+        val emptyBlock = content.substringAfter("if (summary.showDayOval)")
+            .substringBefore("if (summary.layers.isNotEmpty())")
+        assertTrue(emptyBlock.contains("contentAlignment = Alignment.Center"))
+        assertTrue(emptyBlock.contains("else -> TextPrimary"))
+        assertTrue(emptyBlock.contains("isFuture -> TextSecondary.copy(alpha = 0.45f)"))
+        // 选中/今天描边在叠层与角标之后画（置顶不被遮挡）
+        assertTrue(
+            content.indexOf("calendarSelectionOutlineWidthDp(isSelected, isToday)") >
+                content.indexOf("summary.photoCountBadgeCount")
+        )
+    }
+}
