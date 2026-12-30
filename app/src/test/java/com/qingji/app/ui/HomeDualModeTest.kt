@@ -76,7 +76,7 @@ class HomeDualModeTest {
         // 2026-12-21 首页重排第一版：热量/营养素/水杯分三卡，
         // 热量卡与营养素卡外层点击开今日数据，水杯卡点开喝水菜单
         assertTrue(cards.contains("onOpenTodayData: () -> Unit = {}"))
-        assertTrue(cards.contains("SectionCard(contentPadding = com.qingji.app.ui.theme.Dimens.CardPadding, onClick = { onOpenTodayData() })"))
+        assertTrue(cards.contains("SectionCard(modifier = Modifier.guideAnchor(\"home_remaining\"), contentPadding = com.qingji.app.ui.theme.Dimens.CardPadding, onClick = { onOpenTodayData() })"))
         // 内部原有交互仍在
         assertTrue(cards.contains("onClick = { onCupClick() }"))
         // 轻断食条 2026-12-22 改走共用胶囊组件，入口仍是 onOpenFasting
