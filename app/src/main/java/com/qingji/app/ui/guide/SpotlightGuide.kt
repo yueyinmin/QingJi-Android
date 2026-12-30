@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import com.qingji.app.data.prefs.SettingsStore
 import com.qingji.app.ui.LocalAppSettings
 import com.qingji.app.ui.components.QingJiCapsuleButton
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.SurfaceDialog
@@ -532,7 +533,7 @@ fun SpotlightGuideHost(
             Column(
                 modifier = Modifier
                     .weight(1f, fill = false)
-                    .com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade(rememberScrollState())
+                    .qingJiVerticalScrollWithEdgeFade(rememberScrollState())
             ) {
                 Text(s(step.title), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                 Spacer(Modifier.height(6.dp))
