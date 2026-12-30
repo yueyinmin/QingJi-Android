@@ -25,7 +25,8 @@ class FoodIconTest {
     @Test fun noEmojiFoodsUseCategorySticker() {
         // 火龙果/榴莲等无 emoji：类别贴纸兜底，不再餐盘
         assertEquals("🍍", FoodIcon.emoji("火龙果"))
-        assertEquals("🍍", FoodIcon.emoji("榴莲"))
+        assertEquals("🍈", FoodIcon.emoji("榴莲"))
+        assertEquals("🍍", FoodIcon.emoji("菠萝"))
         assertEquals("🥬", FoodIcon.emoji("白灼菜心", "家常菜"))
         assertEquals("🍗", FoodIcon.emoji("奥尔良烤翅", "小食"))
         assertEquals("🍔", FoodIcon.emoji("田园香蔬堡", "汉堡"))
