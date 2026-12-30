@@ -7,6 +7,8 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
@@ -338,8 +340,8 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean, dropIn: Boolea
         }
         Box(
             modifier = Modifier.size(maxWidth, pileHeightDp.dp).clipToBounds()
-                .androidx.compose.ui.input.pointer.pointerInput(pileWorld) {
-                    androidx.compose.foundation.gestures.detectTapGestures {
+                .pointerInput(pileWorld) {
+                    detectTapGestures {
                         pileWorld.disturb()
                     }
                 }
