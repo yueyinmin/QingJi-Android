@@ -466,12 +466,35 @@ private object StickerOutlineCache {
  * 小票/等待页）都走这里，描边档位读全局设置一处生效。
  * [styleOverride] 只给设置页预览逐档展示用，业务处不传。
  */
+/** 采样解码：maxPx>0 时按 2 的幂采样到接近目标边长再精确缩放。 */
+internal fun decodeSampled(path: String, maxPx: Int): android.graphics.Bitmap? {
+    if (maxPx <= 0) return BitmapFactory.decodeFile(path)
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, bounds)
+    var sample = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxPx) sample *= 2
+    val bmp = BitmapFactory.decodeFile(
+        path, BitmapFactory.Options().apply { inSampleSize = sample }
+    ) ?: return null
+    val longest = maxOf(bmp.width, bmp.height)
+    if (longest <= maxPx) return bmp
+    val scale = maxPx.toFloat() / longest
+    val scaled = android.graphics.Bitmap.createScaledBitmap(
+        bmp, (bmp.width * scale).toInt().coerceAtLeast(1),
+        (bmp.height * scale).toInt().coerceAtLeast(1), true
+    )
+    if (scaled !== bmp) bmp.recycle()
+    return scaled
+}
+
 @Composable
 fun StickerOutlineImage(
     file: File,
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    styleOverride: StickerOutlineStyle? = null
+    styleOverride: StickerOutlineStyle? = null,
+    /** >0 时采样解码封顶边长（贴纸堆小图用，避免全尺寸纹理旋转）。 */
+    maxDecodePx: Int = 0
 ) {
     val settings = LocalAppSettings.current
     val style = styleOverride ?: StickerOutlineStyle.fromKey(settings.stickerOutlineStyle)
@@ -479,7 +502,7 @@ fun StickerOutlineImage(
     // 处理中/失败先显原图，不留空白（见下方回落）。
     val themeArgb = QingJiGreen.toArgb()
     val cacheKey = remember(file.absolutePath, style, themeArgb) {
-        StickerOutlineCache.key(file, style, themeArgb)
+        StickerOutlineCache.key(file, style, themeArgb) + "|" + maxDecodePx
     }
     var rendered by remember(cacheKey) {
         mutableStateOf(StickerOutlineCache.get(cacheKey))
@@ -488,7 +511,7 @@ fun StickerOutlineImage(
         if (rendered == null) {
             rendered = withContext(Dispatchers.Default) {
                 runCatching {
-                    val source = BitmapFactory.decodeFile(file.absolutePath)
+                    val source = decodeSampled(file.absolutePath, maxDecodePx)
                         ?: error("贴纸文件打不开")
                     val result = renderStickerBitmap(source, style, themeArgb)
                     if (result !== source) source.recycle()

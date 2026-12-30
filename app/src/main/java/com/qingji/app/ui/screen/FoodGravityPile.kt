@@ -143,10 +143,8 @@ internal class GravityPileWorld(
     fun disturb() {
         bodies.forEachIndexed { index, body ->
             if (released[index]) {
-                body.applyImpulse(
-                    org.dyn4j.geometry.Vector2(
-                        if (index % 2 == 0) 0.012 else -0.012, 0.03
-                    )
+                body.linearVelocity = org.dyn4j.geometry.Vector2(
+                    if (index % 2 == 0) 0.35 else -0.35, 0.9
                 )
             }
         }
@@ -278,10 +276,6 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean, dropIn: Boolea
     // 重力是非状态持有者：传感器高频写入不触发重组，帧循环直接读。
     // 旧版 gravity 是 mutableStateOf，倾斜时整盒逐帧重组 24 张贴纸。
     val gravityHolder = remember { floatArrayOf(0f, 900f) }
-    // 唤醒旗标：传感器倾斜大变化或点按扰动时置位，帧循环消费后
-    // 重启活跃窗口。旧版 6 秒窗口结束循环永久退出，之后倾斜只写
-    // gravityHolder 无人步进，贴纸堆彻底静止（v1.5.8 为常驻循环）。
-    val wakeHolder = remember { booleanArrayOf(false) }
 
     DisposableEffect(active) {
         if (!active) return@DisposableEffect onDispose { }
@@ -290,27 +284,17 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean, dropIn: Boolea
         if (manager == null || sensor == null) return@DisposableEffect onDispose { }
         var smoothX = 0f
         var smoothY = 9.8f
-        var wakeBaseX = gravityHolder[0]
-        var wakeBaseY = gravityHolder[1]
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
                 smoothX += (event.values[0] - smoothX) * 0.18f
                 smoothY += (event.values[1] - smoothY) * 0.18f
                 gravityHolder[0] = -smoothX * 210f
                 gravityHolder[1] = smoothY * 210f
-                if (gravityPileShouldWake(
-                        wakeBaseX, wakeBaseY, gravityHolder[0], gravityHolder[1]
-                    )
-                ) {
-                    wakeHolder[0] = true
-                    wakeBaseX = gravityHolder[0]
-                    wakeBaseY = gravityHolder[1]
-                }
             }
 
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
         }
-        manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
+        manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME)
         onDispose { manager.unregisterListener(listener) }
     }
 
@@ -330,44 +314,24 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean, dropIn: Boolea
         val pileWorld = remember(items.map { it.id }, widthPx, dropIn) {
             GravityPileWorld(widthPx, heightPx, radiusPx, items.size, dropIn = dropIn)
         }
-        // 位置/转角快照：只在 offset/graphicsLayer 的布局与绘制阶段读取，
-        // 物理帧只失效布局不重组贴纸内容（旧版 frame 状态在组合期读取，
-        // 30fps 整盒重组 + 逐张 File.exists，越堆越卡）。
-        var transforms by remember(pileWorld) {
-            mutableStateOf(
-                List(items.size) { index ->
-                    val (cx, cy) = pileWorld.centerPx(index, heightPx)
-                    Triple(cx, cy, gravityPileRotationCapped(pileWorld.rotationDeg(index)))
-                }
-            )
-        }
         var releasedCount by remember(pileWorld) {
             mutableStateOf(items.indices.count { pileWorld.isReleased(it) })
         }
+        // 持续重力（1.5.8 cb85af73 口径）：可见期间 vsync 帧循环常驻，
+        // 摇晃随时响应，不做活跃窗口到期停摆。旧优化 delay(33) 非 vsync
+        // 对齐、传感器降 UI 档、每帧新建 transforms 列表，是越优化越卡
+        // 的主因；现 frame 只作布局/绘制阶段失效信号，位置在 offset 与
+        // graphicsLayer 里现算，零列表分配、贴纸内容不重组。
+        var frame by remember(pileWorld) { mutableStateOf(0L) }
         LaunchedEffect(active, pileWorld) {
             if (!active) return@LaunchedEffect
-            // 活跃窗口内 30fps 步进；窗口结束休眠低频等唤醒（倾斜/
-            // 点按/回前台 active 重启），不空转也不永久死寂。
-            var elapsed = 0L
+            var last = androidx.compose.runtime.withFrameMillis { it }
             while (true) {
-                if (elapsed > GRAVITY_PILE_ACTIVE_WINDOW_MS) {
-                    if (!wakeHolder[0]) {
-                        kotlinx.coroutines.delay(120L)
-                        continue
-                    }
-                    wakeHolder[0] = false
-                    elapsed = 0L
-                }
-                kotlinx.coroutines.delay(GRAVITY_PILE_FRAME_MS)
-                elapsed += GRAVITY_PILE_FRAME_MS
-                pileWorld.step(
-                    gravityHolder[0], gravityHolder[1],
-                    GRAVITY_PILE_FRAME_MS / 1000f
-                )
-                transforms = List(items.size) { index ->
-                    val (cx, cy) = pileWorld.centerPx(index, heightPx)
-                    Triple(cx, cy, gravityPileRotationCapped(pileWorld.rotationDeg(index)))
-                }
+                val now = androidx.compose.runtime.withFrameMillis { it }
+                val dt = ((now - last) / 1000f).coerceIn(0.001f, 0.033f)
+                last = now
+                pileWorld.step(gravityHolder[0], gravityHolder[1], dt)
+                frame = now
                 val released = items.indices.count { pileWorld.isReleased(it) }
                 if (released != releasedCount) releasedCount = released
             }
@@ -377,7 +341,6 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean, dropIn: Boolea
                 .androidx.compose.ui.input.pointer.pointerInput(pileWorld) {
                     androidx.compose.foundation.gestures.detectTapGestures {
                         pileWorld.disturb()
-                        wakeHolder[0] = true
                     }
                 }
         ) {
@@ -388,18 +351,22 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean, dropIn: Boolea
                 Box(
                     modifier = Modifier
                         .offset {
-                            val t = transforms.getOrNull(index)
+                            frame // 布局阶段读帧信号，只失效布局不重组内容
+                            val (cx, cy) = pileWorld.centerPx(index, heightPx)
                             IntOffset(
-                                ((t?.first ?: renderRadiusPx) - renderRadiusPx).roundToInt(),
-                                ((t?.second ?: renderRadiusPx) - renderRadiusPx).roundToInt()
+                                (cx - renderRadiusPx).roundToInt(),
+                                (cy - renderRadiusPx).roundToInt()
                             )
                         }
                         .size(itemSizeDp.dp)
                         .graphicsLayer {
-                            rotationZ = transforms.getOrNull(index)?.third ?: 0f
+                            frame
+                            rotationZ = gravityPileRotationCapped(
+                                pileWorld.rotationDeg(index)
+                            )
                         }
                 ) {
-                    FoodStickerThumb(log = log, sizeDp = itemSizeDp)
+                    FoodStickerThumb(log = log, sizeDp = itemSizeDp, maxDecodePx = 192)
                 }
             }
         }

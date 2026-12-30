@@ -674,7 +674,8 @@ internal fun foodSquarePhotoCornerDp(sizeDp: Int): Float =
 fun FoodStickerThumb(
     log: FoodLog,
     sizeDp: Int,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    maxDecodePx: Int = 0
 ) {
     val lang = LocalUiLang.current
     // 描边档位全局一处读：贴纸/方图/emoji 三形态同档，设置里切换全处生效
@@ -700,7 +701,8 @@ fun FoodStickerThumb(
             sticker != null -> com.qingji.app.ui.components.StickerOutlineImage(
                 file = File(sticker),
                 contentDescription = log.displayName(lang),
-                modifier = Modifier.size(contentDp.dp)
+                modifier = Modifier.size(contentDp.dp),
+                maxDecodePx = maxDecodePx
             )
             // 方图降级：与贴纸同边长同中心，描边跟全局档位
             // （无描边/阴影不描边，阴影档加投影），圆角贴纸化，

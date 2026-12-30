@@ -122,9 +122,12 @@ class FoodGravityPileTest {
         // 传感器写入非状态持有者，不逐帧重组
         assertTrue(src.contains("gravityHolder"))
         assertTrue(!src.contains("gravityBucket"))
-        assertTrue(!src.contains("withFrameMillis"))
-        // 位置只在 offset/graphicsLayer 阶段读 transforms
-        assertTrue(src.contains("val t = transforms.getOrNull(index)"))
+        // 持续重力：vsync 帧循环常驻（1.5.8 口径），无活跃窗口停摆
+        assertTrue(src.contains("withFrameMillis"))
+        assertTrue(!src.contains("GRAVITY_PILE_ACTIVE_WINDOW_MS) {"))
+        assertTrue(src.contains("SENSOR_DELAY_GAME"))
+        // 位置只在 offset/graphicsLayer 阶段现算，无每帧列表分配
+        assertTrue(src.contains("pileWorld.centerPx(index, heightPx)"))
         val content = sourceOf(
             "app/src/main/java/com/qingji/app/ui/screen/FoodCalendarContent.kt"
         )
