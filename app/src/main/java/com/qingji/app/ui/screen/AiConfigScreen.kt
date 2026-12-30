@@ -169,7 +169,6 @@ fun AiConfigScreen(
     val guideScope = scope
     val guideScrollState = rememberScrollState()
     val guideDensity = LocalDensity.current
-    }
 
     // 表单状态
     var displayName by remember { mutableStateOf("") }
