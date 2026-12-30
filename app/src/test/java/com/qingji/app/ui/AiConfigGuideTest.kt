@@ -22,13 +22,16 @@ class AiConfigGuideTest {
 
     @Test
     fun guideShowsFirstEntrySkippableAndReopenable() {
+        // Spotlight 聚光引导取代静态三步卡：完成集持久化、锚点挂真实元素、
+        // 页内入口可重看；旧静态三步文案不得回来。
         assertTrue(settings.contains("AI_CONFIG_GUIDE_SEEN"))
-        assertTrue(screen.contains("aiConfigGuideSeen"))
-        assertTrue(screen.contains("第 1 步"))
-        assertTrue(screen.contains("第 2 步"))
-        assertTrue(screen.contains("第 3 步"))
-        assertTrue(screen.contains("跳过"))
+        assertTrue(settings.contains("completed_guides"))
+        assertTrue(settings.contains("markGuideCompleted"))
+        assertTrue(screen.contains("guideAnchor(\"ai_config_add\")"))
+        assertTrue(screen.contains("guideAnchor(\"ai_config_key\")"))
         assertTrue(screen.contains("不知道 Key 怎么填？看填写引导"))
-        assertTrue(screen.contains("开始填写"))
+        assertTrue(screen.contains("resetGuide(context, \"ai_config\")"))
+        assertFalse(screen.contains("第 1 步"))
+        assertFalse(screen.contains("showGuide"))
     }
 }
