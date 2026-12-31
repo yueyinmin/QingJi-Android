@@ -21,6 +21,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -29,6 +31,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -286,9 +289,8 @@ fun FoodReceiptScreen(
                 throw e
             } catch (e: Exception) {
                 AppErrorLog.record("小票导出", "$stage 失败：${e.message}", e)
-                exportError = com.qingji.app.util.UserErrorMessage.generic(
-                    e, "小票导出失败，图片没有生成。确认手机空间足够后重试"
-                )
+                exportError = sNow("小票导出失败，请重试。失败原因已记入日志，可以导出日志发给开发者排查。") +
+                    (e.message?.takeIf { it.isNotBlank() }?.let { "\n($it)" } ?: "")
             } finally {
                 exporting = false
             }
@@ -448,6 +450,15 @@ fun FoodReceiptScreen(
                 }
                 // 小票随内容收高：高度只由菜品内容决定，装订孔/点阵
                 // 在底纹层按实际纸高绘制，内容少时不再留大半张空纸。
+                // 小票纸面走导出弹窗标题同一字族（用户导入的自定义字体，
+                // mulin 2026-12-31 觉得有趣）：标题、总摄入数字、食物
+                // 名称、餐次热量、落款一起换，字号字重不变不伤可读；
+                // 没导入字体时 fontFamily 为空、保持系统字体原样。
+                CompositionLocalProvider(
+                    LocalTextStyle provides LocalTextStyle.current.copy(
+                        fontFamily = MaterialTheme.typography.titleLarge.fontFamily
+                    )
+                ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -557,6 +568,7 @@ fun FoodReceiptScreen(
                             color = PaperMuted,
                             modifier = Modifier.align(Alignment.CenterHorizontally)
                         )
+                }
                 }
             }
             }
