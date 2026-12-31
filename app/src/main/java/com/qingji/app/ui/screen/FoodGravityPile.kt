@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -30,19 +30,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.data.local.entity.FoodLog
 import com.qingji.app.ui.LocalAppSettings
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.components.rememberAnimationActive
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.platform.LocalConfiguration
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.SurfaceVariant
 import com.qingji.app.ui.theme.TextSecondary
 import java.io.File
-import kotlin.math.roundToInt
+import kotlin.math.abs
 
 /**
  * 重力堆物理：用成熟引擎 dyn4j（纯 Java、BSD-3、无依赖，约 1MB；
@@ -50,13 +50,32 @@ import kotlin.math.roundToInt
  * 贴纸贴底就被钉死，倾斜也不动（2026-12-25 mulin 真机左摇右晃没用）。
  * 坐标换算：100px = 1m。关静止休眠检测，倾斜立刻响应。
  */
+/**
+ * 入场生成横坐标（0..1）：正直时整宽散开；右歪时整批收进右半边落下、
+ * 左歪时收进左半边（2026-12-31 mulin：跟随重力方向从对应侧落）。
+ * 倾斜越大落区越靠边、越窄，但不贴墙堆成一条线。
+ */
+internal fun gravityPileSpawnXFraction(index: Int, gravityX: Float): Float {
+    val frac = (index * 0.61803398875 + 0.5) % 1.0
+    val tilt = (gravityX / 1200f).coerceIn(-1f, 1f).toDouble()
+    val center = 0.5 + 0.28 * tilt
+    val halfWidth = 0.42 - 0.20 * abs(tilt)
+    return (center + (frac - 0.5) * 2.0 * halfWidth).coerceIn(0.06, 0.94).toFloat()
+}
+
 internal class GravityPileWorld(
     widthPx: Float,
     heightPx: Float,
     radiusPx: Float,
     count: Int,
     /** true=贴纸从堆顶掉入带重力弹跳（竞品链路）；false=静态落位（关动效兜底）。 */
-    dropIn: Boolean = true
+    dropIn: Boolean = true,
+    /**
+     * 入场落高（px）：生成点在堆顶上方这么高处，UI 层按屏高给，
+     * 使贴纸从状态栏上方落进堆里，而不是在堆顶凭空出现。
+     * 0=旧口径堆顶生成（单测/兜底）。
+     */
+    entryDropPx: Float = 0f
 ) {
     private val scale = 100f
     private val world = org.dyn4j.world.World<org.dyn4j.dynamics.Body>()
@@ -66,25 +85,51 @@ internal class GravityPileWorld(
     private val released: BooleanArray
     private var releaseElapsed = 0.0
     private var nextRelease = 0
+    private val widthM = (widthPx / scale).toDouble()
+    private val heightM = (heightPx / scale).toDouble()
+    private val radiusM = (radiusPx / scale).toDouble()
+    private val entryDropM = (entryDropPx / scale).toDouble().coerceAtLeast(0.0)
+    /** 堆顶封口墙：入场期间不加（贴纸要从上方穿进来），
+     *  全部落进堆内后才封口，之后摇晃不飞出堆外盖住日历。 */
+    private val topWall: org.dyn4j.dynamics.Body
+    private var topWallAdded = false
+    /** 固定步长累加器：帧间隔抖动不传进物理（见 step）。 */
+    private var accumulator = 0.0
+    private var lastWakeGravityX = Float.NaN
+    private var lastWakeGravityY = Float.NaN
 
     init {
         world.gravity = org.dyn4j.geometry.Vector2(0.0, -9.8)
-        world.settings.isAtRestDetectionEnabled = false
-        val w = (widthPx / scale).toDouble()
-        val h = (heightPx / scale).toDouble()
-        val r = (radiusPx / scale).toDouble()
-        // 四面墙（无限质量），dyn4j y 轴向上，渲染时翻转
-        fun wall(cx: Double, cy: Double, ww: Double, hh: Double) {
+        // 休眠开：堆稳后整堆睡死，不再每帧被求解器微推着抖
+        // （2026-12-31 mulin 真机晃动时小抖动；旧版关休眠是怕倾斜
+        // 不响应，现 step 里重力变化超阈值主动唤醒，两头兼顾）。
+        world.settings.isAtRestDetectionEnabled = true
+        world.settings.maximumAtRestLinearVelocity = 0.08
+        world.settings.maximumAtRestAngularVelocity = 0.15
+        world.settings.minimumAtRestTime = 0.35
+        val w = widthM
+        val h = heightM
+        val r = radiusM
+        val ceiling = h + entryDropM
+        // 墙（无限质量），dyn4j y 轴向上，渲染时翻转。
+        // 侧墙一直砌到入场生成高度，贴纸从上方落时不横穿出界；
+        // 天花板封在生成点上方，倒置摇晃也不飞出屏幕。
+        fun wall(cx: Double, cy: Double, ww: Double, hh: Double): org.dyn4j.dynamics.Body {
             val b = org.dyn4j.dynamics.Body()
             b.addFixture(org.dyn4j.geometry.Geometry.createRectangle(ww, hh))
             b.translate(cx, cy)
             b.setMass(org.dyn4j.geometry.MassType.INFINITE)
-            world.addBody(b)
+            return b
         }
-        wall(w / 2, -0.05, w + 0.2, 0.1)
-        wall(w / 2, h + 0.05, w + 0.2, 0.1)
-        wall(-0.05, h / 2, 0.1, h + 0.2)
-        wall(w + 0.05, h / 2, 0.1, h + 0.2)
+        world.addBody(wall(w / 2, -0.05, w + 0.2, 0.1))
+        world.addBody(wall(w / 2, ceiling + r + 0.05, w + 0.2, 0.1))
+        world.addBody(wall(-0.05, ceiling / 2, 0.1, ceiling + 0.2))
+        world.addBody(wall(w + 0.05, ceiling / 2, 0.1, ceiling + 0.2))
+        topWall = wall(w / 2, h + 0.05, w + 0.2, 0.1)
+        if (!dropIn) {
+            world.addBody(topWall)
+            topWallAdded = true
+        }
         val perRow = maxOf(1, (widthPx / (radiusPx * 2.05f)).toInt())
         bodies = (0 until count).map { index ->
             val row = index / perRow
@@ -92,15 +137,12 @@ internal class GravityPileWorld(
             val body = org.dyn4j.dynamics.Body()
             val fixture = body.addFixture(org.dyn4j.geometry.Geometry.createCircle(r))
             fixture.friction = 0.85
-            // 掉落弹跳：恢复系数略高于静态堆叠，落底弹一下再堆稳
-            // 紧凑堆叠：回弹压低，落下贴住邻居不弹开留缝（竞品紧凑堆口径）
-            fixture.restitution = if (dropIn) 0.12 else 0.08
+            // 回弹压低：落下贴住邻居不弹开，堆稳后也不靠回弹续抖
+            fixture.restitution = if (dropIn) 0.05 else 0.03
             if (dropIn) {
-                // 从堆顶掉入：x 按黄金角散开整宽（相邻序号不挨着），
-                // 生成点贴顶墙内侧；分批释放见 step()，同帧不重叠生成。
-                // 生成点收拢到中间 60% 宽：整宽散开落点太散、堆不满间隔大
-                val spreadX = w * 0.2 + w * 0.6 * ((index * 0.618 + 0.5) % 1.0)
-                body.translate(spreadX, h - r * 0.9)
+                // 占位在生成高度，真正释放时按当时重力方向定横坐标
+                // （见 releaseNext），构造时传感器读数还没进来。
+                body.translate(w / 2, ceiling - r)
             } else {
                 body.translate(
                     w - r - col * r * 2.05 - if (row % 2 == 0) 0.0 else r * 0.8,
@@ -108,43 +150,101 @@ internal class GravityPileWorld(
                 )
             }
             body.setMass(org.dyn4j.geometry.MassType.NORMAL)
-            body.linearDamping = 0.28
-            body.angularDamping = 0.65
-            body.isAtRestDetectionEnabled = false
-            // 静态落位全量进世界；掉入模式先只放前三张，其余 step 里分批放
-            if (!dropIn || index < 3) world.addBody(body)
+            body.linearDamping = 0.35
+            body.angularDamping = 0.85
+            body.isAtRestDetectionEnabled = true
+            if (!dropIn) world.addBody(body)
             body
         }
-        released = BooleanArray(count) { !dropIn || it < 3 }
-        nextRelease = if (dropIn) minOf(3, count) else count
+        released = BooleanArray(count) { !dropIn }
+        nextRelease = if (dropIn) 0 else count
     }
 
     fun isReleased(index: Int): Boolean = released.getOrElse(index) { true }
 
-    /** gravityX/Y 为屏幕坐标 px/s²（y 向下为正），内部翻转 dyn4j y 轴。 */
+    /** 按当前重力方向把下一张放进世界：右歪从右边落、左歪从左边落。 */
+    private fun releaseNext(gravityX: Float) {
+        val index = nextRelease
+        val body = bodies[index]
+        val x = widthM * gravityPileSpawnXFraction(index, gravityX)
+        body.transform.setTranslation(x, heightM + entryDropM - radiusM)
+        body.linearVelocity = org.dyn4j.geometry.Vector2(
+            (gravityX / scale * 0.15).toDouble().coerceIn(-1.2, 1.2),
+            -2.0
+        )
+        body.angularVelocity = if (index % 2 == 0) 0.4 else -0.4
+        body.isAtRest = false
+        world.addBody(body)
+        released[index] = true
+        nextRelease++
+        // 新贴纸砸下来要能推醒已睡的堆
+        wakeAll()
+    }
+
+    private fun wakeAll() {
+        bodies.forEachIndexed { index, body ->
+            if (released[index] && body.isAtRest) body.isAtRest = false
+        }
+    }
+
+    /**
+     * gravityX/Y 为屏幕坐标 px/s²（y 向下为正），内部翻转 dyn4j y 轴。
+     *
+     * 固定 1/120s 子步 + 累加器（成熟物理口径）：旧版直接拿 vsync
+     * 帧间隔当步长，帧间隔一抖（8/16/25ms）求解结果跟着抖，
+     * 堆里贴纸肉眼小抖动。固定步长后同样输入必得同样轨迹；
+     * 120Hz 屏一帧一步、60Hz 一帧两步，都不 judder。
+     */
     fun step(gravityX: Float, gravityY: Float, dtSeconds: Float) {
-        // 每 50ms 放一张进世界从堆顶掉下，36 张约 1.8 秒落完，
-        // 与月历贴纸错峰掉落同节奏。
+        // 重力方向/大小变化超阈值唤醒睡堆：倾斜立刻响应，
+        // 手持微噪不反复唤醒（阈值内堆保持睡死不抖）。
+        if (lastWakeGravityX.isNaN() ||
+            gravityPileShouldWake(lastWakeGravityX, lastWakeGravityY, gravityX, gravityY)
+        ) {
+            wakeAll()
+            lastWakeGravityX = gravityX
+            lastWakeGravityY = gravityY
+        }
+        // 每 45ms 放一张从上方落下，24 张约 1.1 秒放完
         if (nextRelease < bodies.size) {
             releaseElapsed += dtSeconds
-            while (nextRelease < bodies.size && releaseElapsed >= 0.05) {
-                releaseElapsed -= 0.05
-                world.addBody(bodies[nextRelease])
-                released[nextRelease] = true
-                nextRelease++
+            while (nextRelease < bodies.size && releaseElapsed >= 0.045) {
+                releaseElapsed -= 0.045
+                releaseNext(gravityX)
+            }
+            if (nextRelease == 0 && bodies.isNotEmpty()) {
+                // 首帧立刻放第一张，不等满一个释放间隔才见贴纸
+                releaseElapsed = 0.0
+                releaseNext(gravityX)
             }
         }
         world.gravity = org.dyn4j.geometry.Vector2(
             (gravityX / scale).toDouble(),
             (-gravityY / scale).toDouble()
         )
-        world.step(1, dtSeconds.toDouble().coerceIn(0.001, 0.033))
+        accumulator += dtSeconds.toDouble().coerceIn(0.0, 0.05)
+        val fixedStep = 1.0 / 120.0
+        var subSteps = 0
+        while (accumulator >= fixedStep && subSteps < 6) {
+            world.step(1, fixedStep)
+            accumulator -= fixedStep
+            subSteps++
+        }
+        if (subSteps == 6) accumulator = 0.0
+        // 全部释放且都落进堆内后封堆顶，之后摇晃只在堆里滚
+        if (!topWallAdded && nextRelease >= bodies.size &&
+            bodies.all { it.transform.translationY < heightM - radiusM * 0.5 }
+        ) {
+            world.addBody(topWall)
+            topWallAdded = true
+        }
     }
 
     /** 点按扰动：给已释放贴纸一个小冲量并唤醒（休眠后不死寂）。 */
     fun disturb() {
         bodies.forEachIndexed { index, body ->
             if (released[index]) {
+                body.isAtRest = false
                 body.linearVelocity = org.dyn4j.geometry.Vector2(
                     if (index % 2 == 0) 0.35 else -0.35, 0.9
                 )
@@ -219,7 +319,7 @@ internal fun gravityPileRotationCapped(deg: Float): Float =
     deg.coerceIn(-GRAVITY_PILE_ROTATION_CAP_DEG, GRAVITY_PILE_ROTATION_CAP_DEG)
 
 /** 倾斜唤醒阈值（px/s²）：重力向量变化超此值重启活跃窗口。 */
-internal const val GRAVITY_PILE_WAKE_DELTA = 260f
+internal const val GRAVITY_PILE_WAKE_DELTA = 160f
 
 internal fun gravityPileShouldWake(
     prevX: Float, prevY: Float, nextX: Float, nextY: Float
@@ -254,30 +354,54 @@ fun FoodGravityPile(
     val animationOn = settings.progressAnimation
     // 滚动离屏/退后台/切页暂停物理与传感器，回可见再恢复静态快照续跑。
     val (active, visibilityModifier) = rememberAnimationActive(visible && animationOn)
-    SectionCard(modifier = modifier.then(visibilityModifier).guideAnchor("food_calendar_pile")) {
-        if (items.isEmpty()) {
+    if (items.isEmpty()) {
+        SectionCard(modifier = modifier.then(visibilityModifier).guideAnchor("food_calendar_pile")) {
             Text(
                 text = s("记一餐饮食，这里会堆起贴纸和照片"),
                 fontSize = 13.sp,
                 color = TextSecondary
             )
-            return@SectionCard
+        }
+        return
+    }
+    val pileHeightDp = gravityPileLayout(items.size).second
+    // 贴纸层必须在卡片外覆盖渲染：卡片会把内容裁进圆角内，
+    // 贴纸就没法从状态栏上方落下来盖过日历进堆（2026-12-31 mulin）。
+    // 卡片只留堆底背景占位，贴纸层同位置同内边距叠在上面、不裁剪。
+    Box(modifier = modifier.then(visibilityModifier).guideAnchor("food_calendar_pile")) {
+        SectionCard {
+            Spacer(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(pileHeightDp.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(SurfaceVariant)
+            )
         }
         GravityPileBox(
             items = items,
             active = active,
-            dropIn = animationOn
+            dropIn = animationOn,
+            modifier = Modifier
+                .padding(16.dp)
+                .zIndex(2f)
         )
     }
 }
 
 @Composable
-private fun GravityPileBox(items: List<FoodLog>, active: Boolean, dropIn: Boolean = true) {
+private fun GravityPileBox(
+    items: List<FoodLog>,
+    active: Boolean,
+    dropIn: Boolean = true,
+    modifier: Modifier = Modifier
+) {
     val context = LocalContext.current
     val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
     // 重力是非状态持有者：传感器高频写入不触发重组，帧循环直接读。
     // 旧版 gravity 是 mutableStateOf，倾斜时整盒逐帧重组 24 张贴纸。
-    val gravityHolder = remember { floatArrayOf(0f, 900f) }
+    val gravityHolder = remember { floatArrayOf(0f, 2058f) }
 
     DisposableEffect(active) {
         if (!active) return@DisposableEffect onDispose { }
@@ -288,8 +412,10 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean, dropIn: Boolea
         var smoothY = 9.8f
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
-                smoothX += (event.values[0] - smoothX) * 0.18f
-                smoothY += (event.values[1] - smoothY) * 0.18f
+                // 低通加强：手持微噪不直接灌进物理，是小抖动来源之一；
+                // 真倾斜 0.12 在 GAME 档下约 150ms 跟上，不迟钝。
+                smoothX += (event.values[0] - smoothX) * 0.12f
+                smoothY += (event.values[1] - smoothY) * 0.12f
                 gravityHolder[0] = -smoothX * 210f
                 gravityHolder[1] = smoothY * 210f
             }
@@ -301,20 +427,30 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean, dropIn: Boolea
     }
 
     val (itemSizeDp, pileHeightDp) = gravityPileLayout(items.size)
+    // 入场落高按屏高：堆顶在屏中下部，落高取屏高六成上下，
+    // 生成点在状态栏上方；关动效静态落位不用落高。
+    val entryDropPx = if (dropIn) {
+        with(density) {
+            (configuration.screenHeightDp * 0.62f).coerceIn(360f, 640f).dp.toPx()
+        }
+    } else {
+        0f
+    }
     BoxWithConstraints(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .height(pileHeightDp.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(SurfaceVariant)
     ) {
         val widthPx = with(density) { maxWidth.toPx() }
         val heightPx = with(density) { pileHeightDp.dp.toPx() }
         val radiusPx = with(density) { (itemSizeDp * GRAVITY_PILE_COLLISION_RADIUS_FRACTION).dp.toPx() }
         val renderRadiusPx = with(density) { (itemSizeDp / 2).dp.toPx() }
         // 不因离屏/回前台重建世界重掉：保留静态快照，恢复时续跑。
-        val pileWorld = remember(items.map { it.id }, widthPx, dropIn) {
-            GravityPileWorld(widthPx, heightPx, radiusPx, items.size, dropIn = dropIn)
+        val pileWorld = remember(items.map { it.id }, widthPx, dropIn, entryDropPx) {
+            GravityPileWorld(
+                widthPx, heightPx, radiusPx, items.size,
+                dropIn = dropIn, entryDropPx = entryDropPx
+            )
         }
         var releasedCount by remember(pileWorld) {
             mutableStateOf(items.indices.count { pileWorld.isReleased(it) })
@@ -322,8 +458,8 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean, dropIn: Boolea
         // 持续重力（1.5.8 cb85af73 口径）：可见期间 vsync 帧循环常驻，
         // 摇晃随时响应，不做活跃窗口到期停摆。旧优化 delay(33) 非 vsync
         // 对齐、传感器降 UI 档、每帧新建 transforms 列表，是越优化越卡
-        // 的主因；现 frame 只作布局/绘制阶段失效信号，位置在 offset 与
-        // graphicsLayer 里现算，零列表分配、贴纸内容不重组。
+        // 的主因；现 frame 只作绘制阶段失效信号，位置在 graphicsLayer
+        // 里现算，零列表分配、贴纸内容不重组。
         var frame by remember(pileWorld) { mutableStateOf(0L) }
         LaunchedEffect(active, pileWorld) {
             if (!active) return@LaunchedEffect
@@ -339,7 +475,7 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean, dropIn: Boolea
             }
         }
         Box(
-            modifier = Modifier.size(maxWidth, pileHeightDp.dp).clipToBounds()
+            modifier = Modifier.size(maxWidth, pileHeightDp.dp)
                 .pointerInput(pileWorld) {
                     detectTapGestures {
                         pileWorld.disturb()
@@ -352,17 +488,14 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean, dropIn: Boolea
                 }
                 Box(
                     modifier = Modifier
-                        .offset {
-                            frame // 布局阶段读帧信号，只失效布局不重组内容
-                            val (cx, cy) = pileWorld.centerPx(index, heightPx)
-                            IntOffset(
-                                (cx - renderRadiusPx).roundToInt(),
-                                (cy - renderRadiusPx).roundToInt()
-                            )
-                        }
                         .size(itemSizeDp.dp)
                         .graphicsLayer {
                             frame
+                            // 浮点平移不取整：旧版 IntOffset 取整让慢速
+                            // 移动按 1px 台阶跳，是肉眼小抖动的一半来源。
+                            val (cx, cy) = pileWorld.centerPx(index, heightPx)
+                            translationX = cx - renderRadiusPx
+                            translationY = cy - renderRadiusPx
                             rotationZ = gravityPileRotationCapped(
                                 pileWorld.rotationDeg(index)
                             )

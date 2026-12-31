@@ -9,6 +9,7 @@ import com.qingji.app.ui.screen.GRAVITY_PILE_CAP
 import com.qingji.app.ui.screen.GRAVITY_PILE_FRAME_MS
 import com.qingji.app.ui.screen.gravityPileRotationCapped
 import com.qingji.app.ui.screen.gravityPileShouldWake
+import com.qingji.app.ui.screen.gravityPileSpawnXFraction
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -126,6 +127,11 @@ class FoodGravityPileTest {
         assertTrue(src.contains("withFrameMillis"))
         assertTrue(!src.contains("GRAVITY_PILE_ACTIVE_WINDOW_MS) {"))
         assertTrue(src.contains("SENSOR_DELAY_GAME"))
+        // 入场从堆上方落、贴纸层不裁剪、浮点平移不取整、休眠开
+        assertTrue(src.contains("entryDropPx"))
+        assertTrue(!src.contains("clipToBounds"))
+        assertTrue(src.contains("translationX = cx - renderRadiusPx"))
+        assertTrue(src.contains("isAtRestDetectionEnabled = true"))
         // 位置只在 offset/graphicsLayer 阶段现算，无每帧列表分配
         assertTrue(src.contains("pileWorld.centerPx(index, heightPx)"))
         val content = sourceOf(
@@ -133,6 +139,50 @@ class FoodGravityPileTest {
         )
         // 贴纸缩略图文件检查带 remember，不逐帧打磁盘
         assertTrue(content.contains("remember(log.stickerPath)"))
+    }
+
+    @Test
+    fun spawnSideFollowsGravityDirection() {
+        // 右歪整批从右半边落、左歪从左半边落、正直整宽散开
+        for (index in 0 until 24) {
+            assertTrue(gravityPileSpawnXFraction(index, 1400f) > 0.5f)
+            assertTrue(gravityPileSpawnXFraction(index, -1400f) < 0.5f)
+        }
+        val neutral = (0 until 24).map { gravityPileSpawnXFraction(it, 0f) }
+        assertTrue(neutral.min() < 0.2f)
+        assertTrue(neutral.max() > 0.8f)
+    }
+
+    @Test
+    fun entryStartsAbovePileOnTiltSide() {
+        val right = GravityPileWorld(300f, 200f, 26f, 4, entryDropPx = 600f)
+        right.step(1400f, 1500f, 1f / 60f)
+        val (rx, ry) = right.centerPx(0, 200f)
+        assertTrue("rx=$rx ry=$ry", rx > 150f && ry < 0f)
+        val left = GravityPileWorld(300f, 200f, 26f, 4, entryDropPx = 600f)
+        left.step(-1400f, 1500f, 1f / 60f)
+        val (lx, ly) = left.centerPx(0, 200f)
+        assertTrue("lx=$lx ly=$ly", lx < 150f && ly < 0f)
+    }
+
+    @Test
+    fun settledPileSleepsWithoutJitterAndWakesOnTilt() {
+        val world = GravityPileWorld(360f, 200f, 20f, 12)
+        repeat(900) { world.step(0f, 1800f, 1f / 60f) }
+        val settled = (0 until 12).map { world.centerPx(it, 200f) }
+        repeat(240) { world.step(0f, 1800f, 1f / 60f) }
+        val after = (0 until 12).map { world.centerPx(it, 200f) }
+        val maxMove = settled.zip(after).maxOf { (a, b) ->
+            kotlin.math.hypot(a.first - b.first, a.second - b.second)
+        }
+        assertTrue("maxMove=$maxMove", maxMove < 1f)
+        // 睡堆遇大倾斜必须醒，不能钉死
+        repeat(240) { world.step(-1400f, 1800f, 1f / 60f) }
+        val tilted = (0 until 12).map { world.centerPx(it, 200f) }
+        val moved = settled.zip(tilted).maxOf { (a, b) ->
+            kotlin.math.hypot(a.first - b.first, a.second - b.second)
+        }
+        assertTrue("moved=$moved", moved > 20f)
     }
 
     @Test
