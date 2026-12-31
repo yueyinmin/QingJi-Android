@@ -41,10 +41,12 @@ class TodaySummaryCupSizeTest {
         assertTrue(summary.contains("Modifier.weight(1.55f)"))
         // 旧的一卡左右栏形态退役：不再有 216dp 高水杯栏
         assertFalse(summary.contains("height = 216.dp"))
-        // 水杯在自己的卡里，尺寸走共用常量（58×84，设置预览同源），标题行带已喝/目标
+        // 水杯在自己的卡里；标题只留「饮水」，饮水量放杯子下面居中不挤标题截断
         assertTrue(summary.contains("HomeWaterCupHeight"))
         assertTrue(summary.contains("s(\"饮水\")"))
         assertTrue(summary.contains("softWrap = false"))
+        assertTrue(summary.indexOf("WaterCup(") < summary.indexOf("state.waterMl}/\${goalWater}ml"))
+        assertTrue(summary.contains("TextAlign.Center"))
     }
 
     @Test

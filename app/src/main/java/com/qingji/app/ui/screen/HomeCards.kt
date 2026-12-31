@@ -435,61 +435,33 @@ internal fun TodaySummaryCard(
                     onClick = { onCupClick() },
                     containerColor = HomeCardWhite
                 ) {
-                    // 大字版半宽卡里「饮水」与「0/3200ml」左右对排会贴死截断，
-                    // 特大字改上下堆叠（工单 QJ-UI-RECEIPT-HUGEFONT-V1 Batch 2）。
-                    if (com.qingji.app.ui.components.isHugeFont()) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                text = s("饮水"),
-                                fontSize = TextSizes.CardTitle,
-                                fontWeight = FontWeight.SemiBold,
-                                color = TextPrimary,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = "${state.waterMl}/${goalWater} ml",
-                                fontSize = 11.sp,
-                                color = TextSecondary,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = s("饮水"),
-                                fontSize = TextSizes.CardTitle,
-                                fontWeight = FontWeight.SemiBold,
-                                color = TextPrimary
-                            )
-                            Spacer(Modifier.weight(1f))
-                            Text(
-                                text = "${state.waterMl}/${goalWater}ml",
-                                fontSize = 10.sp,
-                                color = TextSecondary,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(4.dp))
+                    // 标题只留「饮水」：饮水量挤标题旁在半宽卡里截断（2026-12-31 真机），
+                    // 数据改放杯子下面居中，百分比保留杯内，与小组件同口径。
+                    Text(
+                        text = s("饮水"),
+                        fontSize = TextSizes.CardTitle,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary,
+                        maxLines = 1
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    val hugeFont = com.qingji.app.ui.components.isHugeFont()
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(84.dp),
+                            .height(if (hugeFont) com.qingji.app.ui.components.HomeWaterCupHeight else 64.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         WaterCup(
                             ratio = state.waterMl.toFloat() / goalWater.coerceAtLeast(1),
                             bubbleLevel = waterBubbles,
                             modifier = Modifier.size(
-                                width = if (com.qingji.app.ui.components.isHugeFont())
+                                width = if (hugeFont)
                                     com.qingji.app.ui.components.HomeWaterCupHugeFontWidth
-                                else com.qingji.app.ui.components.HomeWaterCupWidth,
-                                height = com.qingji.app.ui.components.HomeWaterCupHeight
+                                else 44.dp,
+                                height = if (hugeFont)
+                                    com.qingji.app.ui.components.HomeWaterCupHeight
+                                else 64.dp
                             ),
                             onClick = onCupClick,
                             // 参考图里水是蓝色的：固定语义色，不跟主题变
@@ -501,6 +473,16 @@ internal fun TodaySummaryCard(
                             style = waterCupStyle
                         )
                     }
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "${state.waterMl}/${goalWater}ml",
+                        fontSize = 11.sp,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        softWrap = false,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
         }
     }
