@@ -243,10 +243,10 @@ internal fun smoothStickerSilhouette(
     val originalForeground = alpha.count { it >= 128 }
     if (originalForeground == 0) return alpha
     var blurred = alpha
-    repeat(2) { blurred = boxBlurAlpha(blurred, width, height, radius) }
+    repeat(3) { blurred = boxBlurAlpha(blurred, width, height, radius) }
     val out = IntArray(width * height)
     for (i in out.indices) {
-        out[i] = ((blurred[i] - (threshold - 18)) * 255 / 36).coerceIn(0, 255)
+        out[i] = ((blurred[i] - (threshold - 32)) * 255 / 64).coerceIn(0, 255)
     }
     val smoothedForeground = out.count { it >= 128 }
     if (smoothedForeground == 0 ||
@@ -312,7 +312,7 @@ internal fun trimSubjectToSilhouette(
     }
     // 先清孤立碎块/浮空弧条（存量贴纸渲染层治），再平滑轻裁
     val alpha = pruneSmallComponents(rawAlpha, width, height)
-    val radius = (max(width, height) * 0.008f).toInt().coerceIn(3, 8)
+    val radius = (max(width, height) * 0.014f).toInt().coerceIn(4, 14)
     val clip = smoothStickerSilhouette(alpha, width, height, radius, threshold = 92)
     val out = subjectPixels.copyOf()
     for (i in out.indices) {
@@ -332,7 +332,7 @@ internal fun smoothSilhouetteBitmap(
         (subjectPixels[it] ushr 24) and 0xFF
     }
     val alpha = pruneSmallComponents(rawAlpha, width, height)
-    val radius = (max(width, height) * 0.008f).toInt().coerceIn(3, 8)
+    val radius = (max(width, height) * 0.014f).toInt().coerceIn(4, 14)
     val smooth = smoothStickerSilhouette(alpha, width, height, radius)
     val maskPixels = IntArray(width * height) {
         (smooth[it] shl 24) or 0x00FFFFFF
@@ -448,11 +448,11 @@ private object StickerOutlineCache {
     }
 
     fun key(file: File, style: StickerOutlineStyle, themeArgb: Int): String =
-        // smooth3：去碎块+加粗模切边上线，旧缓存渲染作废，
+        // smooth4：轮廓平滑加强（半径/遍数/过渡带），圆润去多边形棱角，旧缓存渲染作废，
         // 存量贴纸装包后立刻按新轮廓重渲，不用清数据、不用重抠。
         "${file.absolutePath}|${file.lastModified()}|${file.length()}|${style.key}" +
             (if (style == StickerOutlineStyle.THEME) "|$themeArgb" else "") +
-            "|smooth3"
+            "|smooth4"
 
     fun get(key: String): Bitmap? = cache.get(key)
 

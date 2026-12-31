@@ -669,12 +669,28 @@ internal fun foodSquarePhotoCornerDp(sizeDp: Int): Float =
  * 无图记录才食物 emoji 占位（复用 FoodIcon 全仓同款映射）。
  * 三形态尺寸对齐口径见上方统一规格注释。
  */
+/**
+ * 详情横置判定（2026-12-31 mulin）：明显竖椭圆的碗盘锅类横过来更和谐；
+ * 糖葫芦/串类长条保持竖展示，不一刀切旋转。
+ * 宽高比只认椭圆区间（高/宽 1.15–1.9），长条（>1.9）不转。
+ */
+internal fun shouldRotateStickerHorizontal(foodName: String, width: Int, height: Int): Boolean {
+    if (width <= 0 || height <= 0) return false
+    val aspect = height.toFloat() / width
+    if (aspect < 1.15f || aspect > 1.9f) return false
+    val longStrip = listOf("糖葫芦", "串", "签", "棒", "长条")
+    if (longStrip.any { foodName.contains(it) }) return false
+    val bowlLike = listOf("砂锅", "碗", "盘", "锅", "粥", "汤", "面", "饭", "盆", "煲")
+    return bowlLike.any { foodName.contains(it) }
+}
+
 @Composable
 fun FoodStickerThumb(
     log: FoodLog,
     sizeDp: Int,
     modifier: Modifier = Modifier,
-    maxDecodePx: Int = 0
+    maxDecodePx: Int = 0,
+    rotateDeg: Float = 0f
 ) {
     val lang = LocalUiLang.current
     // 描边档位全局一处读：贴纸/方图/emoji 三形态同档，设置里切换全处生效
@@ -690,7 +706,8 @@ fun FoodStickerThumb(
     }
     val contentDp = foodStickerContentDp(sizeDp)
     Box(
-        modifier = modifier.size(sizeDp.dp),
+        modifier = modifier.size(sizeDp.dp)
+            .graphicsLayer { rotationZ = rotateDeg },
         contentAlignment = Alignment.Center
     ) {
         when {

@@ -7,6 +7,7 @@ import com.qingji.app.ui.components.stickerAlphaBounds
 import com.qingji.app.ui.components.stickerOutlineWidthPx
 import com.qingji.app.ui.components.stickerSquareBorderDp
 import com.qingji.app.ui.components.stripBakedWhiteOutline
+import com.qingji.app.ui.screen.shouldRotateStickerHorizontal
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -157,6 +158,16 @@ class FoodStickerOutlineTest {
         assertEquals(255, smooth[100 * size + 100])
         assertEquals(255, smooth[100 * size + 157])
         assertEquals(0, smooth[100 * size + 163])
+    }
+
+    @Test
+    fun verticalEllipseBowlRotatesLongStripStaysVertical() {
+        // 砂锅竖椭圆横置；糖葫芦长条保持竖；近方形不转
+        assertTrue(shouldRotateStickerHorizontal("砂锅虾粥", 300, 420))
+        assertTrue(!shouldRotateStickerHorizontal("糖葫芦", 200, 300))
+        assertTrue(!shouldRotateStickerHorizontal("羊肉串", 200, 500))
+        assertTrue(!shouldRotateStickerHorizontal("砂锅虾粥", 400, 420))
+        assertTrue(!shouldRotateStickerHorizontal("苹果", 300, 420))
     }
 
     @Test

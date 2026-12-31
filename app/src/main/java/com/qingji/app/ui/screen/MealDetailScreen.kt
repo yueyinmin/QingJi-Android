@@ -781,9 +781,25 @@ private fun MealStickerHero(
                     }
                 }
                 FoodDetailImmersiveOverlay(Modifier.size(320.dp))
+                // 竖椭圆碗盘横置（糖葫芦长条保持竖）：按贴纸实际宽高比+菜名判定，
+                // 方形画布内旋转 90° 不裁主体。
+                val stickerBounds = remember(selected.stickerPath) {
+                    selected.stickerPath?.takeIf { it.isNotBlank() }?.let { path ->
+                        val opts = android.graphics.BitmapFactory.Options()
+                            .apply { inJustDecodeBounds = true }
+                        android.graphics.BitmapFactory.decodeFile(path, opts)
+                        opts.outWidth to opts.outHeight
+                    }
+                }
+                val rotateDeg = if (stickerBounds != null &&
+                    shouldRotateStickerHorizontal(
+                        selected.foodName, stickerBounds.first, stickerBounds.second
+                    )
+                ) 90f else 0f
                 FoodStickerThumb(
                     log = selected, sizeDp = 220,
-                    modifier = Modifier.foodStickerSharedElement(selected.id, source = sharedSource)
+                    modifier = Modifier.foodStickerSharedElement(selected.id, source = sharedSource),
+                    rotateDeg = rotateDeg
                 )
             }
             if (originalFile != null) {
