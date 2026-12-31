@@ -1,5 +1,4 @@
 package com.qingji.app.ui.navigation
-import com.qingji.app.ui.guide.guideAnchor
 import com.qingji.app.ui.components.HapticLevel
 import com.qingji.app.ui.components.rememberQingJiHaptics
 
@@ -11,7 +10,6 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -178,12 +176,8 @@ internal fun addButtonHeightFor(fontScale: Float): Dp =
 internal fun addButtonWidthFor(fontScale: Float, narrow: Boolean): Dp =
     ((if (narrow) 104f else 116f) + (fontScale - 1f).coerceIn(0f, 0.6f) * 28f).dp
 
-/**
- * 选中态展开动画与内容区 Tab 横滑同长同缓动（TAB_SLIDE_MS=180ms，
- * FastOutSlowIn）：旧 200ms 比内容慢 20ms，指示器落位时页面已停，
- * 看着像底栏和页面各走各的。两处共用同一常量防再漂移。
- */
-private const val SelectMotionMs = TAB_SLIDE_MS
+/** 选中态展开动画统一 200ms（工单要求保留原节奏）。 */
+private const val SelectMotionMs = 180 // 与 Tab 转场 180ms 同长，指示器不拖尾
 
 // ============================================================
 // v13 dockref：手势与吸附参数
@@ -224,7 +218,7 @@ private val PillContentWidth = NormalIconSize + PillIconTextGap + 26.dp + PillHo
  * 松手吸附 / 点击归位的弹簧：阻尼 0.9 几乎不过冲，只留一点点收尾的柔。
  * 工单明确要求「低振荡 Spring」——不能用 0.5 那种会来回晃的。
  */
-private fun dockSnapSpec() = spring<Float>(dampingRatio = 0.9f, stiffness = 380f)
+private fun dockSnapSpec() = spring<Float>(dampingRatio = 0.92f, stiffness = 520f)
 
 /**
  * 底部导航栏（两条皮肤共用一套内部结构）
@@ -870,7 +864,7 @@ private fun FloatingTabItem(
 private fun AddPillButton(width: Dp, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     Row(
-        modifier = Modifier.guideAnchor("home_record")
+        modifier = Modifier
             .width(width)
             .height(addButtonHeightFor(LocalDensity.current.fontScale))
             .clip(DockPillShape)
@@ -916,13 +910,13 @@ private fun BarSlots(
             .height(barHeight)
     ) {
         val slotWidth = maxWidth / slots.size
-        // 指示器与内容区 Tab 横滑同长同缓动（180ms FastOutSlowIn）：
-        // 旧弹簧 0.85/900 的实际落位时间与内容转场对不齐，
-        // 页面停了胶囊还在溜（或反之），就是录屏里的不同步感。
+        // 指示器位置用平滑弹簧滑动：弹簧自带速度曲线，比 tween 更「自然」。
         // 首帧直接落在当前槽位（animateFloatAsState 首次组合不打动画），不会开场乱飞。
         val animatedSlot by animateFloatAsState(
             targetValue = activeSlot.toFloat(),
-            animationSpec = tween(TAB_SLIDE_MS, easing = FastOutSlowInEasing),
+            // v2：0.9/400 的软弹簧拖着走不跟手；0.85/900 滑得快、收得稳，
+            // 既保留一点滑行的「溜过去」感，又不会让人觉得黏。
+            animationSpec = spring(dampingRatio = 0.85f, stiffness = 900f),
             label = "barIndicator"
         )
         // v2：胶囊收小成「图标底下的绿色阴影」——和最早的单 Tab 选中胶囊同款
@@ -1034,7 +1028,7 @@ private fun BarPlusSlot(
 ) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Box(
-            modifier = Modifier.guideAnchor("home_record")
+            modifier = Modifier
                 // v2：去掉上浮。52dp 圆在 64dp Dock 里上浮 8dp，顶部会超出
                 // Dock 圆角被裁掉（主人反馈「加号显示不全」），老老实实居中。
                 .size(52.dp)

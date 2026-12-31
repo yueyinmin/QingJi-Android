@@ -45,7 +45,6 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -259,7 +258,7 @@ fun QingJiAppRoot(
     val context = LocalContext.current
     val settings = com.qingji.app.ui.LocalAppSettings.current
     val scope = rememberCoroutineScope()
-    val appRepo = remember { com.qingji.app.data.repository.QingJiRepository.getInstance(context) }
+    val appRepo = remember { com.qingji.app.data.repository.QingJiRepository(context) }
 
     // 离线抠图模型首次下载引导（工单 C）：ML Kit 不可用且模型未下时
     // 贴纸降级方图后弹出；确认下载成功自动重抠触发的那张图。
@@ -293,7 +292,7 @@ fun QingJiAppRoot(
                             android.widget.Toast.makeText(
                                 context,
                                 com.qingji.app.ui.i18n.sNow(
-                                    "离线模型下载失败，已保留原图贴纸。检查网络后去设置重试下载"
+                                    "下载失败，已保留原图，可稍后在设置重试"
                                 ),
                                 android.widget.Toast.LENGTH_LONG
                             ).show()
@@ -431,26 +430,6 @@ fun QingJiAppRoot(
             launchSingleTop = true
         }
     }
-    // 餐详情统一入口：连点防叠。五处来源面（首页/日历/日级/小票）
-    // 共用这一道闸：已在详情或 morph 转场未落位（450ms 内）重复
-    // 点击直接吞掉，launchSingleTop 再兜一层，返回栈不叠两份详情。
-    var lastMealDetailOpenAtMs by remember { mutableStateOf(0L) }
-    val openMealDetail: (java.time.LocalDate, String, Long, String) -> Unit =
-        { date, meal, logId, source ->
-            val now = System.currentTimeMillis()
-            if (com.qingji.app.ui.theme.canOpenMealDetail(
-                    alreadyOnMealDetail =
-                        navController.currentDestination?.route == QingJiRoutes.MealDetail,
-                    lastOpenAtMs = lastMealDetailOpenAtMs,
-                    nowMs = now
-                )
-            ) {
-                lastMealDetailOpenAtMs = now
-                navController.navigate(
-                    QingJiRoutes.mealDetail(date, meal, logId, source = source)
-                ) { launchSingleTop = true }
-            }
-        }
     // v8：本周小结数据在 HomeViewModel，进展页要展示，Root 收好传下去
     val weeklySummary by homeVm.weeklySummary.collectAsState()
     // V2：Root 级喝水弹层要显示「已喝 / 目标」，读的是首页同一份 state，不另查数据库
@@ -580,10 +559,6 @@ fun QingJiAppRoot(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    // Tab 横滑入/出层带 72/40dp 位移，容器不裁剪时
-                    // 出层卡片阴影与贴纸溢出会在屏幕边缘留残影；
-                    // 裁到内容区边界内，二级页横滑同理受益。
-                    .clipToBounds()
                     .padding(
                         start = innerPadding.calculateStartPadding(LocalLayoutDirection.current),
                         top = innerPadding.calculateTopPadding(),
@@ -721,9 +696,9 @@ fun QingJiAppRoot(
                             from in tabRoutes && to in tabRoutes ->
                                 if (personaSharedEnabled && navDirection != 0) {
                                     slideOutHorizontally(
-                                        tween(140, easing = FastOutSlowInEasing)
+                                        tween(110, easing = FastOutSlowInEasing)
                                     ) { -navDirection * slideExitPx } +
-                                        fadeOut(tween(90, easing = LinearOutSlowInEasing))
+                                        fadeOut(tween(70, easing = LinearOutSlowInEasing))
                                 } else {
                                     fadeOut(tween(TAB_EXIT_MS))
                                 }
@@ -795,7 +770,7 @@ fun QingJiAppRoot(
                             onOpenWeight = { navController.navigate(QingJiRoutes.Weight) },
                             onOpenImage = { navController.navigate(QingJiRoutes.ImageRecord) },
                             onOpenMealDetail = { date, meal, logId ->
-                                openMealDetail(date, meal, logId, "home")
+                                navController.navigate(QingJiRoutes.mealDetail(date, meal, logId, source = "home"))
                             },
                             onOpenRecognitionTask = { taskId ->
                                 navController.navigate(QingJiRoutes.recognitionTask(taskId))
@@ -935,7 +910,7 @@ fun QingJiAppRoot(
                                 navController.navigate(QingJiRoutes.sleep(date))
                             },
                             onOpenMealDetail = { date, meal, logId ->
-                                openMealDetail(date, meal, logId, "calendar")
+                                navController.navigate(QingJiRoutes.mealDetail(date, meal, logId, source = "calendar"))
                             },
                             onOpenAiChat = { navController.navigate(QingJiRoutes.aiChat("日记")) },
                             trainingTab = diaryTrainingTab,
@@ -1225,16 +1200,11 @@ fun QingJiAppRoot(
                         route = QingJiRoutes.FoodDayDetail,
                         arguments = listOf(navArgument("date") { type = NavType.StringType })
                     ) { entry ->
-                      // 日级 morph：与首页/日历/小票同口径提供 AnimatedVisibilityScope，
-                      // 否则 MealCard 贴纸挂不上共享元素、进详情只剩 450ms 延迟淡入白等。
-                      CompositionLocalProvider(
-                        com.qingji.app.ui.theme.LocalNavAnimatedVisibilityScope provides this
-                      ) {
                         com.qingji.app.ui.screen.food.FoodDayDetailScreen(
                             dateIso = entry.arguments?.getString("date").orEmpty(),
                             onBack = { navController.popBackStack() },
                             onOpenMealDetail = { date, meal, logId ->
-                                openMealDetail(date, meal, logId, "day")
+                                navController.navigate(QingJiRoutes.mealDetail(date, meal, logId, source = "day"))
                             },
                             onOpenReceipt = { date ->
                                 navController.navigate(QingJiRoutes.foodReceipt(date))
@@ -1249,7 +1219,6 @@ fun QingJiAppRoot(
                                 )
                             }
                         )
-                      }
                     }
                     // v1.5.7 今日饮食「全部」小票页
                     composable(
@@ -1263,7 +1232,7 @@ fun QingJiAppRoot(
                             dateIso = entry.arguments?.getString("date").orEmpty(),
                             onBack = { navController.popBackStack() },
                             onOpenMealDetail = { date, meal, logId ->
-                                openMealDetail(date, meal, logId, "receipt")
+                                navController.navigate(QingJiRoutes.mealDetail(date, meal, logId, source = "receipt"))
                             }
                         )
                       }
@@ -1275,10 +1244,7 @@ fun QingJiAppRoot(
                         com.qingji.app.ui.screen.FoodCalendarScreen(
                             onBack = { navController.popBackStack() },
                             onOpenMealDetail = { date, meal, logId ->
-                                openMealDetail(date, meal, logId, "calendar")
-                            },
-                            onOpenReceipt = { date ->
-                                navController.navigate(QingJiRoutes.foodReceipt(date))
+                                navController.navigate(QingJiRoutes.mealDetail(date, meal, logId, source = "calendar"))
                             }
                         )
                       }
@@ -1804,34 +1770,59 @@ fun QingJiAppRoot(
         )
     }
 
-    // Spotlight 聚光引导：按路由触发，锚点在各页真实元素上注册。
-    // 完成集与 onboardingDone/版本标记独立（2026-12-30 三步引导已删，只留聚光）。
-    run {
-        val spotlightGuide = when (currentRoute) {
-            QingJiRoutes.AiConfig -> com.qingji.app.ui.guide.GuideId.AI_CONFIG
-            QingJiRoutes.AiChat -> com.qingji.app.ui.guide.GuideId.AI_CHAT
-            QingJiRoutes.FoodCalendar -> com.qingji.app.ui.guide.GuideId.FOOD_CALENDAR
-            QingJiTab.Home.route -> com.qingji.app.ui.guide.GuideId.HOME
-            QingJiTab.Progress.route -> com.qingji.app.ui.guide.GuideId.PROGRESS
-            QingJiRoutes.Fasting -> com.qingji.app.ui.guide.GuideId.FASTING
-            QingJiRoutes.TrainingCenter -> com.qingji.app.ui.guide.GuideId.TRAINING
-            QingJiRoutes.Backup -> com.qingji.app.ui.guide.GuideId.BACKUP
-            else -> null
+    // QJ-ONBOARDING-3STEP-V1：首次设置后三步引导，底部浮卡不遮底栏、可跳过。
+    // 老用户 guide3StepState=null 永不自动弹；完成/跳过落终态；设置重看走独立弹层不改状态。
+    var guideStep by remember { mutableIntStateOf(0) }
+    val guideState = settings.guide3StepState
+    LaunchedEffect(guideState) {
+        if (guideState == com.qingji.app.domain.Guide3StepRules.PENDING) {
+            com.qingji.app.data.prefs.SettingsStore.set(
+                context,
+                com.qingji.app.data.prefs.SettingsKeys.GUIDE_3STEP_STATE,
+                com.qingji.app.domain.Guide3StepRules.IN_PROGRESS
+            )
         }
-        if (spotlightGuide != null) {
-            com.qingji.app.ui.guide.SpotlightGuideHost(
-                guideId = spotlightGuide,
-                // 引导互斥：任一弹层/庆祝在场不启动，关闭后再触发；
-                // 首屏 onboarding 门禁在宿主内，Tab 转场 180ms < 450ms 延后。
-                blocked = showAddSheet || showExerciseChoiceSheet ||
-                    showWaterSheet || showMoodSheet ||
-                    celebrationQueue.isNotEmpty()
+    }
+    if (com.qingji.app.domain.Guide3StepRules.shouldAutoShow(guideState) &&
+        (currentRoute == QingJiTab.Home.route || currentRoute == QingJiTab.Progress.route)
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            com.qingji.app.ui.components.Guide3StepCard(
+                step = guideStep,
+                onStepChange = { next ->
+                    guideStep = next
+                    val target = if (next == 1) QingJiTab.Progress else QingJiTab.Home
+                    if (currentRoute != target.route) onBarTabSelected(target)
+                },
+                onSkip = {
+                    scope.launch {
+                        com.qingji.app.data.prefs.SettingsStore.set(
+                            context,
+                            com.qingji.app.data.prefs.SettingsKeys.GUIDE_3STEP_STATE,
+                            com.qingji.app.domain.Guide3StepRules.SKIPPED
+                        )
+                    }
+                },
+                onFinish = {
+                    scope.launch {
+                        com.qingji.app.data.prefs.SettingsStore.set(
+                            context,
+                            com.qingji.app.data.prefs.SettingsKeys.GUIDE_3STEP_STATE,
+                            com.qingji.app.domain.Guide3StepRules.COMPLETED
+                        )
+                    }
+                    if (currentRoute != QingJiTab.Home.route) onBarTabSelected(QingJiTab.Home)
+                },
+                modifier = Modifier.padding(bottom = 104.dp)
             )
         }
     }
 
     // GitHub Star 引导：使用满 7 天且有记录才弹一次（判定 GitHubStarPromptRules，
-    // 状态只存本机）。只在首页弹，成就庆祝在场时让路，不叠弹窗。
+    // 状态只存本机）。只在首页弹，成就庆祝和三步引导在场时让路，不叠弹窗。
     val starPromptStore = remember {
         com.qingji.app.data.prefs.GitHubStarPromptStore(context)
     }
@@ -1851,7 +1842,8 @@ fun QingJiAppRoot(
     }
     if (showStarPrompt &&
         currentRoute == QingJiTab.Home.route &&
-        celebrationQueue.isEmpty()
+        celebrationQueue.isEmpty() &&
+        !com.qingji.app.domain.Guide3StepRules.shouldAutoShow(guideState)
     ) {
         com.qingji.app.ui.components.GitHubStarPromptDialog(
             onOpenRepo = {

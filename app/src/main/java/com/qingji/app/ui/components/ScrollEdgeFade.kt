@@ -83,7 +83,16 @@ fun Modifier.qingJiScrollEdgeFade(
     topHeight: Dp = ScrollEdgeFadeDimens.TopHeight,
     strength: (heightPx: Float, topHeightPx: Float) -> Float
 ): Modifier = this
-    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    // 2026-12-31 微调：Offscreen 只在真的滚出淡出带时开。旧版常开，
+    // Tab 转场双页同屏 = 两层全屏离屏合成再叠 alpha/横滑，首帧掉帧。
+    // strength 在 layer 块读滚动状态，只失效 layer 属性不重组。
+    .graphicsLayer {
+        compositingStrategy = if (strength(size.height, topHeight.toPx()) > 0f) {
+            CompositingStrategy.Offscreen
+        } else {
+            CompositingStrategy.Auto
+        }
+    }
     .drawWithContent {
         drawContent()
         val heightPx = size.height

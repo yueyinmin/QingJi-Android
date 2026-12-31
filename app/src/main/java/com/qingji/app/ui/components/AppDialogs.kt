@@ -241,7 +241,7 @@ fun AppTopSheet(
     LaunchedEffect(Unit) { visible = true }
     LaunchedEffect(closing) {
         if (closing) {
-            kotlinx.coroutines.delay(Motion.Normal.toLong())
+            kotlinx.coroutines.delay(Motion.Fast.toLong())
             onDismiss()
         }
     }
@@ -274,11 +274,11 @@ fun AppTopSheet(
                 visible = visible,
                 enter = slideInVertically(
                     initialOffsetY = { -it },
-                    animationSpec = tween(Motion.Slow, easing = Motion.decelerate)
+                    animationSpec = tween(Motion.Normal, easing = Motion.decelerate)
                 ),
                 exit = slideOutVertically(
                     targetOffsetY = { -it },
-                    animationSpec = tween(Motion.Normal, easing = Motion.accelerate)
+                    animationSpec = tween(Motion.Fast, easing = Motion.accelerate)
                 ),
                 modifier = Modifier.align(Alignment.TopCenter)
             ) {
@@ -296,7 +296,9 @@ fun AppTopSheet(
                             indication = null,
                             onClick = {}
                         )
-                        .qingJiVerticalScrollWithEdgeFade()
+                        // 面板内不用顶部淡出：Offscreen 离屏层与滑入动画叠加掉帧，
+                        // 面板内容短、顶边有标题， plain scroll 足够。
+                        .verticalScroll(rememberScrollState())
                         .padding(horizontal = 20.dp)
                         .padding(top = 14.dp, bottom = 14.dp)
                 ) {
