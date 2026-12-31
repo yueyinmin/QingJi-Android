@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -143,12 +144,8 @@ internal fun calendarGrowthSpec(
     )
 }
 
-/** 选中/今天只画单层克制边框：选中略粗，今天细一档，不再双框叠加。 */
-internal fun calendarSelectionOutlineWidthDp(isSelected: Boolean, isToday: Boolean): Float = when {
-    isSelected -> 1.5f
-    isToday -> 1f
-    else -> 0f
-}
+/** 选中只在格下方居中显主题色点；未选中（含今天未选中）下方什么都不显。 */
+internal fun calendarSelectedDotVisible(isSelected: Boolean): Boolean = isSelected
 
 /**
  * v1.5.7 饮食日历（首页点日期进独立页，照片墙 A 版定版；日记第三 Tab 已删）。
@@ -526,7 +523,7 @@ private fun FoodCalendarMixedCell(
                     fontWeight = FontWeight.SemiBold,
                     color = when {
                         isFuture -> TextSecondary.copy(alpha = 0.45f)
-                        isToday -> QingJiGreen
+                        isSelected || isToday -> QingJiGreen
                         else -> TextPrimary
                     }
                 )
@@ -573,7 +570,8 @@ private fun FoodCalendarMixedCell(
                                 null
                             },
                             photoCountBadgeCount = null,
-                            reserveDateStrip = true
+                            reserveDateStrip = true,
+                            dateLabelSelected = isSelected && slot == summary.layers.lastIndex
                         )
                     }
                 }
@@ -583,44 +581,22 @@ private fun FoodCalendarMixedCell(
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    .offset(x = if (isSelected) 11.dp else 0.dp)
                     .padding(bottom = 4.dp)
             ) {
                 CyclePeriodDot(mark = cycleMark)
             }
         }
-        // Rev.2（2026-12-30 mulin 改定）：选中单层克制边框最后画置顶，
-        // 不用手绘红圈；今天未选中细绿框，选中且今天边框加左下绿点。
-        if (isSelected) {
+        // 2026-12-31 mulin 改定：删选中/今天描边与左下点，单纯选中时
+        // 拍立得（或空日块）下方居中一个主题色点，未选中下方什么都没有。
+        if (calendarSelectedDotVisible(isSelected)) {
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(1.dp)
-                    .border(
-                        width = calendarSelectionOutlineWidthDp(true, isToday).dp,
-                        color = QingJiGreen,
-                        shape = RoundedCornerShape(16.dp)
-                    )
-            )
-            if (isToday) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(start = 5.dp, bottom = 5.dp)
-                        .size(6.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(QingJiGreen)
-                )
-            }
-        } else if (isToday) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(1.dp)
-                    .border(
-                        width = calendarSelectionOutlineWidthDp(false, true).dp,
-                        color = QingJiGreen.copy(alpha = 0.55f),
-                        shape = RoundedCornerShape(16.dp)
-                    )
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 2.dp)
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(QingJiGreen)
             )
         }
     }

@@ -217,7 +217,9 @@ internal fun PolaroidCard(
     modifier: Modifier = Modifier,
     dateLabel: String? = null,
     photoCountBadgeCount: Int? = null,
-    reserveDateStrip: Boolean = dateLabel != null
+    reserveDateStrip: Boolean = dateLabel != null,
+    /** 选中时左上角日期变主题色（2026-12-31 mulin 定）。 */
+    dateLabelSelected: Boolean = false
 ) {
     val lang = LocalUiLang.current
     var photoFailed by remember(log.id, log.imagePath, log.stickerPath) { mutableStateOf(false) }
@@ -264,7 +266,7 @@ internal fun PolaroidCard(
                         fontSize = if (expanded) 15.sp else 9.sp,
                         lineHeight = if (expanded) 15.sp else 9.sp,
                         fontWeight = FontWeight.Bold,
-                        color = TextPrimary,
+                        color = if (dateLabelSelected) QingJiGreen else TextPrimary,
                         maxLines = 1
                     )
                 }

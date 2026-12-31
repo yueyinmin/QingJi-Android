@@ -5,7 +5,7 @@ import com.qingji.app.data.prefs.FoodCalendarDisplayMode
 import com.qingji.app.ui.screen.PolaroidSource
 import com.qingji.app.ui.screen.calendarGrowthSpec
 import com.qingji.app.ui.screen.calendarPhotoCountBadgeCount
-import com.qingji.app.ui.screen.calendarSelectionOutlineWidthDp
+import com.qingji.app.ui.screen.calendarSelectedDotVisible
 import com.qingji.app.ui.screen.buildDayPolaroidSummary
 import com.qingji.app.ui.screen.polaroidCellRotationDeg
 import com.qingji.app.ui.screen.mixedLayerOffsetDp
@@ -192,16 +192,14 @@ class FoodCalendarPolaroidTest {
         }
     }
     @Test
-    fun photoCountBadgeSingleHiddenMultiShownAndSelectionOutlineSingleLayer() {
+    fun photoCountBadgeSingleHiddenMultiShownAndSelectedDotOnlyWhenSelected() {
         assertNull(calendarPhotoCountBadgeCount(0))
         assertNull(calendarPhotoCountBadgeCount(1))
         assertEquals(2, calendarPhotoCountBadgeCount(2))
         assertEquals(3, calendarPhotoCountBadgeCount(3))
         assertEquals(10, calendarPhotoCountBadgeCount(10))
-        assertEquals(1.5f, calendarSelectionOutlineWidthDp(true, true), 0f)
-        assertEquals(1.5f, calendarSelectionOutlineWidthDp(true, false), 0f)
-        assertEquals(1f, calendarSelectionOutlineWidthDp(false, true), 0f)
-        assertEquals(0f, calendarSelectionOutlineWidthDp(false, false), 0f)
+        assertEquals(true, calendarSelectedDotVisible(true))
+        assertEquals(false, calendarSelectedDotVisible(false))
     }
 
     @Test
@@ -268,13 +266,15 @@ class FoodCalendarPolaroidTest {
         assertTrue(emptyBlock.contains("contentAlignment = Alignment.Center"))
         assertTrue(emptyBlock.contains("else -> TextPrimary"))
         assertTrue(emptyBlock.contains("isFuture -> TextSecondary.copy(alpha = 0.45f)"))
-        // Rev.2：选中单层克制边框在叠层与角标之后画（置顶），无手绘红圈
+        // 选中：无描边无红圈，单纯下方居中主题色点，未选中不显
         assertTrue(!content.contains("HandDrawnRedCircle"))
         assertTrue(!polaroid.contains("HandDrawnRedCircle"))
-        assertTrue(
-            content.indexOf("calendarSelectionOutlineWidthDp(true, isToday)") >
-                content.indexOf("summary.layers.forEachIndexed")
-        )
+        assertTrue(!content.contains("calendarSelectionOutlineWidthDp"))
+        assertTrue(content.contains("if (calendarSelectedDotVisible(isSelected))"))
+        assertTrue(content.contains(".align(Alignment.BottomCenter)"))
+        // 有拍立得选中时左上角日期变主题色
+        assertTrue(content.contains("dateLabelSelected = isSelected"))
+        assertTrue(polaroid.contains("if (dateLabelSelected) QingJiGreen else TextPrimary"))
         // 单张不显 1/1 点条与计数
         assertTrue(polaroid.contains("if (state.logs.size > 1)"))
     }
