@@ -156,11 +156,11 @@ class FoodGravityPileTest {
     @Test
     fun entryStartsAbovePileOnTiltSide() {
         val right = GravityPileWorld(300f, 200f, 26f, 4, entryDropPx = 600f)
-        right.step(1400f, 1500f, 1f / 60f)
+        repeat(22) { right.step(1400f, 1500f, 1f / 60f) } // 350ms 错峰后首张释放
         val (rx, ry) = right.centerPx(0, 200f)
         assertTrue("rx=$rx ry=$ry", rx > 150f && ry < 0f)
         val left = GravityPileWorld(300f, 200f, 26f, 4, entryDropPx = 600f)
-        left.step(-1400f, 1500f, 1f / 60f)
+        repeat(22) { left.step(-1400f, 1500f, 1f / 60f) }
         val (lx, ly) = left.centerPx(0, 200f)
         assertTrue("lx=$lx ly=$ly", lx < 150f && ly < 0f)
     }
