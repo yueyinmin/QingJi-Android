@@ -31,7 +31,8 @@ class AboutBrandCardTest {
     fun `全部入口保留`() {
         val src = source()
         listOf(
-            "检查更新", "自动检查更新", "版本信息", "更新记录",
+            "检查更新", "自动检查更新", "版本信息", "更新记录", "定版下载",
+            "qingji-article-download.app.workbuddy.host/?sharecode=FAN3INMFZI",
             "隐私与安全", "AI 能力说明", "故障排查", "ExportLogButton()",
             "数据与算法口径", "开源许可", "源代码", "维护者", "当前版本", "查看能力说明详情", "CapabilityContent"
         ).forEach { assertTrue("入口缺失: $it", src.contains(it)) }

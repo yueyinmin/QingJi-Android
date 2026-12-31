@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.outlined.Calculate
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -91,6 +92,9 @@ import com.qingji.app.ui.theme.pressable
 private const val GITHUB_REPO_URL = "https://github.com/yueyinmin/QingJi-Android"
 private const val GITHUB_PROFILE_URL = "https://github.com/yueyinmin"
 private const val GITHUB_HANDLE = "@yueyinmin"
+// 维护者定版下载页（2026-12-31 定）：只发已确认定版，不随测试包变，以后更新也走这个。
+private const val STABLE_DOWNLOAD_URL =
+    "https://qingji-article-download.app.workbuddy.host/?sharecode=FAN3INMFZI"
 
 /** 关于页内部的页面，详情页用本地状态切换，不新增 NavHost 路由、不动导航栈。 */
 private enum class AboutPage { MAIN, VERSION, CHANGELOG, CALIBER, LICENSES, CAPABILITY }
@@ -252,7 +256,8 @@ private fun AboutMainContent(onOpen: (AboutPage) -> Unit, onOpenPrivacy: () -> U
                 }
             ),
             AboutMenuItem(s("版本信息"), s("版本号、构建号、技术信息"), Icons.Filled.Info, IconTones.Gray, onClick = { onOpen(AboutPage.VERSION) }),
-            AboutMenuItem(s("更新记录"), null, Icons.Outlined.History, IconTones.Blue, onClick = { onOpen(AboutPage.CHANGELOG) })
+            AboutMenuItem(s("更新记录"), null, Icons.Outlined.History, IconTones.Blue, onClick = { onOpen(AboutPage.CHANGELOG) }),
+            AboutMenuItem(s("定版下载"), s("正式定版稳定通道，浏览器打开"), Icons.Outlined.Download, IconTones.Green, onClick = { openUrl(context, STABLE_DOWNLOAD_URL) })
         )
     )
     com.qingji.app.ui.components.AppUpdateManualHost(

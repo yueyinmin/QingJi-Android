@@ -2748,6 +2748,8 @@ private val EN: Map<String, String> = mapOf(
     "你已经填了模型名。选「" to "You already filled model names. Choosing the “",
     "」预设会把文本/视觉/语音模型换成预设值。" to "” preset replaces text/vision/voice models with preset values.",
     "只换服务商和接口地址，保留已填模型 →" to "Only switch provider and endpoint, keep my models →",
+    "定版下载" to "Stable download",
+    "正式定版稳定通道，浏览器打开" to "Stable release channel, opens in browser",
     "检查更新" to "Check for updates",
     "有新版弹窗下载，校验后系统确认安装" to "New versions prompt to download; after verification the system confirms install",
     "自动检查更新" to "Auto-check for updates",
