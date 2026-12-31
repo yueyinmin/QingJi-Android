@@ -535,8 +535,10 @@ private fun FoodCalendarMixedCell(
         if (summary.layers.isNotEmpty()) {
             val layerWidth = (maxWidth * 0.78f).coerceIn(26.dp, 36.dp)
             Box(contentAlignment = Alignment.Center) {
-                summary.layers.asReversed().forEachIndexed { revIndex, layer ->
-                    val slot = summary.layers.size - 1 - revIndex
+                // 绘制顺序即叠放顺序：底层先画、最上层最后画。
+                // 旧版 asReversed 把带日期的最上层先画，后画的下层偏移盖住日期，
+                // 多餐日左上角日期消失（2026-12-31 真机）。
+                summary.layers.forEachIndexed { slot, layer ->
                     val (offsetX, offsetY) = mixedLayerOffsetDp(slot, summary.layers.size)
                     val participates = growthSpec != null &&
                         layer.log.id in usableLayerIds
@@ -563,17 +565,14 @@ private fun FoodCalendarMixedCell(
                             log = layer.log,
                             expanded = false,
                             modifier = layerModifier.width(layerWidth),
-                            // A 版：每层预留顶部白边，只有最上层印日期与数量角标
+                            // 每层预留顶部白边，只有最后画的最上层印日期；
+                            // 格内不挂数量蓝角标，叠层本身已表多餐，计数在放大浮层看
                             dateLabel = if (slot == summary.layers.lastIndex) {
                                 date.dayOfMonth.toString()
                             } else {
                                 null
                             },
-                            photoCountBadgeCount = if (slot == summary.layers.lastIndex) {
-                                summary.photoCountBadgeCount
-                            } else {
-                                null
-                            },
+                            photoCountBadgeCount = null,
                             reserveDateStrip = true
                         )
                     }

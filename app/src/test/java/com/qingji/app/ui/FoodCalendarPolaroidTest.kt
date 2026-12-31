@@ -247,8 +247,13 @@ class FoodCalendarPolaroidTest {
         // 旧双角标（右上日期章/右下数量章）已删
         assertTrue(!content.contains("calendarOverflowBadgeCount"))
         assertTrue(!content.contains("Alignment.BottomEnd"))
-        // 格内只有最上层印日期与角标，每层预留白边
+        // 格内只有最后画的最上层印日期，每层预留白边；绘制顺序不反转，
+        // 否则下层盖住日期（多餐日日期消失回归）
+        assertTrue(content.contains("summary.layers.forEachIndexed { slot, layer ->"))
+        assertTrue(!content.contains("summary.layers.asReversed()"))
         assertTrue(content.contains("slot == summary.layers.lastIndex"))
+        // 格内不挂数量蓝角标，叠层表多餐
+        assertTrue(content.contains("photoCountBadgeCount = null"))
         assertTrue(content.contains("reserveDateStrip = true"))
         // 放大浮层同步日期左上与数量角标口径
         assertTrue(polaroid.contains("dateLabel = state.date.dayOfMonth.toString()"))
@@ -268,7 +273,7 @@ class FoodCalendarPolaroidTest {
         assertTrue(!polaroid.contains("HandDrawnRedCircle"))
         assertTrue(
             content.indexOf("calendarSelectionOutlineWidthDp(true, isToday)") >
-                content.indexOf("summary.photoCountBadgeCount")
+                content.indexOf("summary.layers.forEachIndexed")
         )
         // 单张不显 1/1 点条与计数
         assertTrue(polaroid.contains("if (state.logs.size > 1)"))
