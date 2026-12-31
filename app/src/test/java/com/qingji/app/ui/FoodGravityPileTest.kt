@@ -192,4 +192,31 @@ class FoodGravityPileTest {
         assertTrue(gravityPileShouldWake(0f, 900f, 600f, 700f))
         assertTrue(gravityPileShouldWake(0f, 900f, -600f, 700f))
     }
+
+    @Test
+    fun entryDropLandsFastNotSlowRain() {
+        // 从状态栏上方（落高约 1400px）24 张：1.25 秒内全部进堆，
+        // 旧版 45ms 一张+初速 -2m/s 要两秒多（mulin：下落太慢耽误）。
+        val world = GravityPileWorld(1000f, 430f, 42f, 24, entryDropPx = 1400f)
+        repeat(75) { world.step(0f, 2058f, 1f / 60f) }
+        val landed = (0 until 24).count { world.centerPx(it, 430f).second < 430f }
+        assertTrue("landed=$landed", landed == 24)
+    }
+
+    @Test
+    fun settledPileIgnoresGravityNoise() {
+        // 手持噪声级重力小跳不许让睡堆抖：死区内保持施加重力不变。
+        val world = GravityPileWorld(360f, 200f, 20f, 12)
+        repeat(900) { world.step(0f, 1800f, 1f / 60f) }
+        val settled = (0 until 12).map { world.centerPx(it, 200f) }
+        repeat(240) { frame ->
+            val noise = if (frame % 2 == 0) 25f else -25f
+            world.step(noise, 1800f + noise, 1f / 60f)
+        }
+        val after = (0 until 12).map { world.centerPx(it, 200f) }
+        val maxMove = settled.zip(after).maxOf { (a, b) ->
+            kotlin.math.hypot(a.first - b.first, a.second - b.second)
+        }
+        assertTrue("maxMove=$maxMove", maxMove < 1f)
+    }
 }

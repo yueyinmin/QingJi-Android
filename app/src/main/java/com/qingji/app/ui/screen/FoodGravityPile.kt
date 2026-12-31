@@ -97,6 +97,15 @@ internal class GravityPileWorld(
     private var accumulator = 0.0
     private var lastWakeGravityX = Float.NaN
     private var lastWakeGravityY = Float.NaN
+    /** 实际施加的重力（平滑后）：传感器噪声不逐帧灌进求解器。 */
+    private var appliedGravityX = Float.NaN
+    private var appliedGravityY = Float.NaN
+    /** 渲染插值：上一物理步的位置/转角，帧间按累加器余量插值，
+     *  固定步长下不插值会在 90/120Hz 屏上 judder（Fix Your Timestep）。 */
+    private val prevX = DoubleArray(count)
+    private val prevY = DoubleArray(count)
+    private val prevRot = DoubleArray(count)
+    private var interpAlpha = 1.0
 
     init {
         world.gravity = org.dyn4j.geometry.Vector2(0.0, -9.8)
@@ -104,9 +113,12 @@ internal class GravityPileWorld(
         // （2026-12-31 mulin 真机晃动时小抖动；旧版关休眠是怕倾斜
         // 不响应，现 step 里重力变化超阈值主动唤醒，两头兼顾）。
         world.settings.isAtRestDetectionEnabled = true
-        world.settings.maximumAtRestLinearVelocity = 0.08
-        world.settings.maximumAtRestAngularVelocity = 0.15
-        world.settings.minimumAtRestTime = 0.35
+        // 休眠阈值按堆的尺度给足：旧值 0.08m/s 太低，堆内接触微速
+        // 永远压不下去、整堆睡不着，晃动时一直被求解器微推着抖。
+        // Box2D/dyn4j 官方口径都是靠休眠消堆抖，阈值太低等于没开。
+        world.settings.maximumAtRestLinearVelocity = 0.22
+        world.settings.maximumAtRestAngularVelocity = 0.35
+        world.settings.minimumAtRestTime = 0.25
         val w = widthM
         val h = heightM
         val r = radiusM
@@ -150,11 +162,19 @@ internal class GravityPileWorld(
                 )
             }
             body.setMass(org.dyn4j.geometry.MassType.NORMAL)
-            body.linearDamping = 0.35
-            body.angularDamping = 0.85
+            // 线性阻尼按 Box2D 官方口径 0–0.1：旧值 0.35 让贴纸
+            // 下落像在水里飘（mulin：下落太慢、感觉奇怪），
+            // 堆稳靠摩擦+低回弹+休眠，不靠阻尼拖住。
+            body.linearDamping = 0.08
+            body.angularDamping = 0.45
             body.isAtRestDetectionEnabled = true
             if (!dropIn) world.addBody(body)
             body
+        }
+        bodies.forEachIndexed { i, b ->
+            prevX[i] = b.transform.translationX
+            prevY[i] = b.transform.translationY
+            prevRot[i] = b.transform.rotationAngle
         }
         released = BooleanArray(count) { !dropIn }
         nextRelease = if (dropIn) 0 else count
@@ -168,14 +188,21 @@ internal class GravityPileWorld(
         val body = bodies[index]
         val x = widthM * gravityPileSpawnXFraction(index, gravityX)
         body.transform.setTranslation(x, heightM + entryDropM - radiusM)
+        // 初速随落高给足：从状态栏上方落十几米只给 -2m/s，
+        // 一张要飘 1 秒多、24 张分批放完两秒多（mulin：太耽误）。
+        // 给足初速后单张约 0.6 秒进堆，落地速度与旧版同量级，
+        // 不额外砸堆。成熟堆示例都是生成即带下落速度，不从静止飘。
         body.linearVelocity = org.dyn4j.geometry.Vector2(
             (gravityX / scale * 0.15).toDouble().coerceIn(-1.2, 1.2),
-            -2.0
+            -(6.0 + entryDropM * 0.45).coerceAtMost(13.0)
         )
         body.angularVelocity = if (index % 2 == 0) 0.4 else -0.4
         body.isAtRest = false
         world.addBody(body)
         released[index] = true
+        prevX[index] = body.transform.translationX
+        prevY[index] = body.transform.translationY
+        prevRot[index] = body.transform.rotationAngle
         nextRelease++
         // 新贴纸砸下来要能推醒已睡的堆
         wakeAll()
@@ -205,11 +232,12 @@ internal class GravityPileWorld(
             lastWakeGravityX = gravityX
             lastWakeGravityY = gravityY
         }
-        // 每 45ms 放一张从上方落下，24 张约 1.1 秒放完
+        // 每 18ms 放一张从上方落下，24 张约 0.43 秒放完：
+        // 旧版 45ms 一张像排队下雨，整批两秒多才落完。
         if (nextRelease < bodies.size) {
             releaseElapsed += dtSeconds
-            while (nextRelease < bodies.size && releaseElapsed >= 0.045) {
-                releaseElapsed -= 0.045
+            while (nextRelease < bodies.size && releaseElapsed >= 0.018) {
+                releaseElapsed -= 0.018
                 releaseNext(gravityX)
             }
             if (nextRelease == 0 && bodies.isNotEmpty()) {
@@ -218,19 +246,40 @@ internal class GravityPileWorld(
                 releaseNext(gravityX)
             }
         }
+        // 施加重力先平滑+死区：手持噪声让重力向量逐帧小跳，
+        // 直接灌进世界等于每帧换一次推力方向，堆面贴纸肉眼抖。
+        // 变化小于死区保持不变，大倾斜按时间常数快速跟上不迟钝。
+        if (appliedGravityX.isNaN()) {
+            appliedGravityX = gravityX
+            appliedGravityY = gravityY
+        } else {
+            val dx = gravityX - appliedGravityX
+            val dy = gravityY - appliedGravityY
+            if (dx * dx + dy * dy > 30f * 30f) {
+                val k = (dtSeconds * 14f).coerceIn(0f, 1f)
+                appliedGravityX += dx * k
+                appliedGravityY += dy * k
+            }
+        }
         world.gravity = org.dyn4j.geometry.Vector2(
-            (gravityX / scale).toDouble(),
-            (-gravityY / scale).toDouble()
+            (appliedGravityX / scale).toDouble(),
+            (-appliedGravityY / scale).toDouble()
         )
         accumulator += dtSeconds.toDouble().coerceIn(0.0, 0.05)
         val fixedStep = 1.0 / 120.0
         var subSteps = 0
         while (accumulator >= fixedStep && subSteps < 6) {
+            bodies.forEachIndexed { i, b ->
+                prevX[i] = b.transform.translationX
+                prevY[i] = b.transform.translationY
+                prevRot[i] = b.transform.rotationAngle
+            }
             world.step(1, fixedStep)
             accumulator -= fixedStep
             subSteps++
         }
         if (subSteps == 6) accumulator = 0.0
+        interpAlpha = (accumulator / fixedStep).coerceIn(0.0, 1.0)
         // 全部释放且都落进堆内后封堆顶，之后摇晃只在堆里滚
         if (!topWallAdded && nextRelease >= bodies.size &&
             bodies.all { it.transform.translationY < heightM - radiusM * 0.5 }
@@ -254,12 +303,16 @@ internal class GravityPileWorld(
 
     fun centerPx(index: Int, heightPx: Float): Pair<Float, Float> {
         val tr = bodies[index].transform
-        return (tr.translationX * scale).toFloat() to
-            (heightPx - tr.translationY * scale).toFloat()
+        val x = prevX[index] + (tr.translationX - prevX[index]) * interpAlpha
+        val y = prevY[index] + (tr.translationY - prevY[index]) * interpAlpha
+        return (x * scale).toFloat() to (heightPx - y * scale).toFloat()
     }
 
-    fun rotationDeg(index: Int): Float =
-        (-Math.toDegrees(bodies[index].transform.rotationAngle)).toFloat()
+    fun rotationDeg(index: Int): Float {
+        val rot = prevRot[index] +
+            (bodies[index].transform.rotationAngle - prevRot[index]) * interpAlpha
+        return (-Math.toDegrees(rot)).toFloat()
+    }
 }
 
 /**
