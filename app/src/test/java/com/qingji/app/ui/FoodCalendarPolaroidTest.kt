@@ -171,12 +171,12 @@ class FoodCalendarPolaroidTest {
     }
 
     @Test
-    fun calendarGrowthSkipsMinimalAndReducedMotion() {
-        assertNull(calendarGrowthSpec(0, 0, true, 1f, PolaroidSource.MinimalIcon))
+    fun calendarGrowthAllSourcesAndReducedMotion() {
+        // 图标/历史抠图拍立得也自生长，不再一部分有一部分没有
+        assertNotNull(calendarGrowthSpec(0, 0, true, 1f, PolaroidSource.MinimalIcon))
         assertNull(calendarGrowthSpec(0, 0, false, 1f, PolaroidSource.Photo("/tmp/a.jpg")))
         assertNull(calendarGrowthSpec(0, 0, true, 0f, PolaroidSource.Photo("/tmp/a.jpg")))
-        // 历史抠图兼容源静态落位，不裸露也不参与生长
-        assertNull(calendarGrowthSpec(0, 0, true, 1f, PolaroidSource.Sticker("/tmp/a.png")))
+        assertNotNull(calendarGrowthSpec(0, 0, true, 1f, PolaroidSource.Sticker("/tmp/a.png")))
     }
 
     @Test

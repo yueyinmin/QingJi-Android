@@ -195,10 +195,10 @@ class FoodGravityPileTest {
 
     @Test
     fun entryDropLandsFastNotSlowRain() {
-        // 从状态栏上方（落高约 1400px）24 张：1.25 秒内全部进堆，
+        // 从状态栏上方（落高约 1400px）24 张：含 350ms 错峰 1.4 秒内全部进堆，
         // 旧版 45ms 一张+初速 -2m/s 要两秒多（mulin：下落太慢耽误）。
         val world = GravityPileWorld(1000f, 430f, 42f, 24, entryDropPx = 1400f)
-        repeat(75) { world.step(0f, 2058f, 1f / 60f) }
+        repeat(84) { world.step(0f, 2058f, 1f / 60f) }
         val landed = (0 until 24).count { world.centerPx(it, 430f).second < 430f }
         assertTrue("landed=$landed", landed == 24)
     }

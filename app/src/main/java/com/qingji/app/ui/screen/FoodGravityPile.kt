@@ -84,6 +84,8 @@ internal class GravityPileWorld(
      *  避免十几张同帧生成在堆顶互相重叠弹飞。 */
     private val released: BooleanArray
     private var releaseElapsed = 0.0
+    /** 入场错峰：先等转场+拍立得自生长起步再放贴纸，三动画不同帧抢（2026-12-31 mulin 卡顿）。 */
+    private var entryDelayRemaining = if (dropIn) 0.35 else 0.0
     private var nextRelease = 0
     private val widthM = (widthPx / scale).toDouble()
     private val heightM = (heightPx / scale).toDouble()
@@ -194,7 +196,7 @@ internal class GravityPileWorld(
         // 不额外砸堆。成熟堆示例都是生成即带下落速度，不从静止飘。
         body.linearVelocity = org.dyn4j.geometry.Vector2(
             (gravityX / scale * 0.15).toDouble().coerceIn(-1.2, 1.2),
-            -(6.0 + entryDropM * 0.45).coerceAtMost(13.0)
+            -(7.2 + entryDropM * 0.54).coerceAtMost(15.6)
         )
         body.angularVelocity = if (index % 2 == 0) 0.4 else -0.4
         body.isAtRest = false
@@ -232,12 +234,14 @@ internal class GravityPileWorld(
             lastWakeGravityX = gravityX
             lastWakeGravityY = gravityY
         }
-        // 每 18ms 放一张从上方落下，24 张约 0.43 秒放完：
+        // 每 15ms 放一张从上方落下，24 张约 0.36 秒放完（下落再快约 20%，2026-12-31 mulin）：
         // 旧版 45ms 一张像排队下雨，整批两秒多才落完。
-        if (nextRelease < bodies.size) {
+        if (entryDelayRemaining > 0.0) {
+            entryDelayRemaining -= dtSeconds
+        } else if (nextRelease < bodies.size) {
             releaseElapsed += dtSeconds
-            while (nextRelease < bodies.size && releaseElapsed >= 0.018) {
-                releaseElapsed -= 0.018
+            while (nextRelease < bodies.size && releaseElapsed >= 0.015) {
+                releaseElapsed -= 0.015
                 releaseNext(gravityX)
             }
             if (nextRelease == 0 && bodies.isNotEmpty()) {

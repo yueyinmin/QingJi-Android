@@ -132,8 +132,8 @@ internal fun calendarGrowthSpec(
     source: PolaroidSource
 ): CalendarGrowthSpec? {
     if (!pageTransition || animatorDurationScale == 0f) return null
-    // 极简图标与历史抠图兼容源都静态落位，只有原图拍立得参与自生长。
-    if (source !is PolaroidSource.Photo) return null
+    // 原图/图标/历史抠图拍立得都参与自生长：旧版只有原图参与，
+    // 图标格静态落位，整月看上去一部分有动画一部分没有（2026-12-31 mulin）。
     val stagger = ((row.coerceAtLeast(0) + col.coerceAtLeast(0)) * 18L).coerceAtMost(126L)
     return CalendarGrowthSpec(
         delayMs = 190L + stagger,
@@ -465,7 +465,7 @@ private fun FoodCalendarMixedCell(
             when (val source = layer.source) {
                 is PolaroidSource.Sticker -> isUsableCalendarImage(source.path)
                 is PolaroidSource.Photo -> isUsableCalendarImage(source.path)
-                PolaroidSource.MinimalIcon -> false
+                PolaroidSource.MinimalIcon -> true
             }
         }.map { it.log.id }.toSet()
     }
