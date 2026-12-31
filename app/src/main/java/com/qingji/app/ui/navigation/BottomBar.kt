@@ -224,7 +224,7 @@ private val PillContentWidth = NormalIconSize + PillIconTextGap + 26.dp + PillHo
  * 松手吸附 / 点击归位的弹簧：阻尼 0.9 几乎不过冲，只留一点点收尾的柔。
  * 工单明确要求「低振荡 Spring」——不能用 0.5 那种会来回晃的。
  */
-private fun dockSnapSpec() = spring<Float>(dampingRatio = 0.9f, stiffness = 380f)
+private fun dockSnapSpec() = spring<Float>(dampingRatio = 0.92f, stiffness = 520f)
 
 /**
  * 底部导航栏（两条皮肤共用一套内部结构）

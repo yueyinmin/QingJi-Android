@@ -241,7 +241,7 @@ fun AppTopSheet(
     LaunchedEffect(Unit) { visible = true }
     LaunchedEffect(closing) {
         if (closing) {
-            kotlinx.coroutines.delay(Motion.Normal.toLong())
+            kotlinx.coroutines.delay(Motion.Fast.toLong())
             onDismiss()
         }
     }
@@ -256,7 +256,7 @@ fun AppTopSheet(
             AnimatedVisibility(
                 visible = visible,
                 enter = fadeIn(animationSpec = tween(Motion.Normal, easing = Motion.decelerate)),
-                exit = fadeOut(animationSpec = tween(Motion.Normal, easing = Motion.accelerate)),
+                exit = fadeOut(animationSpec = tween(Motion.Fast, easing = Motion.accelerate)),
                 modifier = Modifier.fillMaxSize()
             ) {
                 Box(
@@ -274,7 +274,7 @@ fun AppTopSheet(
                 visible = visible,
                 enter = slideInVertically(
                     initialOffsetY = { -it },
-                    animationSpec = tween(Motion.Slow, easing = Motion.decelerate)
+                    animationSpec = tween(Motion.Normal, easing = Motion.decelerate)
                 ),
                 exit = slideOutVertically(
                     targetOffsetY = { -it },
@@ -296,7 +296,7 @@ fun AppTopSheet(
                             indication = null,
                             onClick = {}
                         )
-                        .qingJiVerticalScrollWithEdgeFade()
+                        .verticalScroll(rememberScrollState())
                         .padding(horizontal = 20.dp)
                         .padding(top = 14.dp, bottom = 14.dp)
                 ) {

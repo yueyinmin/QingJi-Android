@@ -72,6 +72,16 @@ class TabSwitchLagRegressionTest {
     }
 
     @Test
+    fun transitionMicroTuneKeepsEffectWithoutOffscreenStack() {
+        val fade = sourceOf("app/src/main/java/com/qingji/app/ui/components/ScrollEdgeFade.kt")
+        assertTrue("Offscreen 按滚动强度开关", fade.contains("CompositingStrategy.Auto"))
+        val bar = sourceOf("app/src/main/java/com/qingji/app/ui/navigation/BottomBar.kt")
+        assertTrue("底栏指示器跟 Tab 转场同长", bar.contains("SelectMotionMs = TAB_SLIDE_MS"))
+        val dialogs = sourceOf("app/src/main/java/com/qingji/app/ui/components/AppDialogs.kt")
+        assertFalse("顶部面板不再 320ms 慢滑", dialogs.contains("tween(Motion.Slow"))
+    }
+
+    @Test
     fun diaryUnvisitedLayerNotComposed() {
         val src = sourceOf(
             "app/src/main/java/com/qingji/app/ui/screen/DiaryScreen.kt"

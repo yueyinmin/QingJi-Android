@@ -721,9 +721,9 @@ fun QingJiAppRoot(
                             from in tabRoutes && to in tabRoutes ->
                                 if (personaSharedEnabled && navDirection != 0) {
                                     slideOutHorizontally(
-                                        tween(140, easing = FastOutSlowInEasing)
+                                        tween(110, easing = FastOutSlowInEasing)
                                     ) { -navDirection * slideExitPx } +
-                                        fadeOut(tween(90, easing = LinearOutSlowInEasing))
+                                        fadeOut(tween(70, easing = LinearOutSlowInEasing))
                                 } else {
                                     fadeOut(tween(TAB_EXIT_MS))
                                 }
