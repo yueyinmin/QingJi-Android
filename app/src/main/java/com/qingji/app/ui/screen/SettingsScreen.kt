@@ -817,8 +817,8 @@ fun SettingsScreen(
                                 com.qingji.app.ui.components.WaterCup(
                                     ratio = 0.65f, bubbleLevel = settings.waterBubbles,
                                     modifier = Modifier.size(
-                                        width = com.qingji.app.ui.components.HomeWaterCupWidth,
-                                        height = com.qingji.app.ui.components.HomeWaterCupHeight
+                                        width = com.qingji.app.ui.components.HomeWaterCupCompactWidth,
+                                        height = com.qingji.app.ui.components.HomeWaterCupCompactHeight
                                     ),
                                     fillColor = com.qingji.app.ui.theme.MultiColor.WaterFill,
                                     surfaceColor = com.qingji.app.ui.theme.MultiColor.WaterSurface,

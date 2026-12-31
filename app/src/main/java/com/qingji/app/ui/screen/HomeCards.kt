@@ -449,7 +449,7 @@ internal fun TodaySummaryCard(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(if (hugeFont) com.qingji.app.ui.components.HomeWaterCupHeight else 64.dp),
+                            .height(if (hugeFont) com.qingji.app.ui.components.HomeWaterCupHeight else com.qingji.app.ui.components.HomeWaterCupCompactHeight),
                         contentAlignment = Alignment.Center
                     ) {
                         WaterCup(
@@ -458,10 +458,10 @@ internal fun TodaySummaryCard(
                             modifier = Modifier.size(
                                 width = if (hugeFont)
                                     com.qingji.app.ui.components.HomeWaterCupHugeFontWidth
-                                else 44.dp,
+                                else com.qingji.app.ui.components.HomeWaterCupCompactWidth,
                                 height = if (hugeFont)
                                     com.qingji.app.ui.components.HomeWaterCupHeight
-                                else 64.dp
+                                else com.qingji.app.ui.components.HomeWaterCupCompactHeight
                             ),
                             onClick = onCupClick,
                             // 参考图里水是蓝色的：固定语义色，不跟主题变

@@ -17,16 +17,16 @@ class SettingsWaterCupPreviewTest {
         assertTrue(start >= 0)
         val block = screen.substring(start, screen.indexOf("进度条特效独立成页", start))
         // 与首页同尺寸：复用首页尺寸常量，不写死旧长杯 42×130 / 30×58
-        assertTrue(block.contains("HomeWaterCupWidth"))
-        assertTrue(block.contains("HomeWaterCupHeight"))
+        assertTrue(block.contains("HomeWaterCupCompactWidth"))
+        assertTrue(block.contains("HomeWaterCupCompactHeight"))
         assertFalse(block.contains("width = 42.dp, height = 130.dp"))
         assertFalse(block.contains("width = 30.dp, height = 58.dp"))
         // 首页也用同一常量（唯一来源，改一处两处同步）
         val home = File(
             "src/main/java/com/qingji/app/ui/screen/HomeCards.kt"
         ).readText()
-        assertTrue(home.contains("HomeWaterCupWidth"))
-        assertTrue(home.contains("HomeWaterCupHeight"))
+        assertTrue(home.contains("HomeWaterCupCompactWidth"))
+        assertTrue(home.contains("HomeWaterCupCompactHeight"))
         // 首页固定水蓝语义色，不跟主题绿
         assertTrue(block.contains("MultiColor.WaterFill"))
         assertTrue(block.contains("MultiColor.WaterSurface"))

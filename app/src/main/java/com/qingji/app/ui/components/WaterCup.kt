@@ -44,6 +44,9 @@ import kotlin.math.sin
  * 首页改 58×84 后设置预览仍是旧 42×130 长杯，与首页不是一个杯子）。 */
 val HomeWaterCupWidth = 58.dp
 val HomeWaterCupHeight = 84.dp
+/** 首页饮水量移杯下后普通档杯尺寸，设置预览同步复用。 */
+val HomeWaterCupCompactWidth = 44.dp
+val HomeWaterCupCompactHeight = 64.dp
 /** 特大字档首页杯宽收窄，避免挤压营养素卡 */
 val HomeWaterCupHugeFontWidth = 50.dp
 
