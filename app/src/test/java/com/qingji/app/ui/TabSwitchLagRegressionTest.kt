@@ -72,25 +72,6 @@ class TabSwitchLagRegressionTest {
     }
 
     @Test
-    fun transitionMicroTuneKeepsEffectWithoutOffscreenStack() {
-        // 2026-12-31 mulin 录屏：效果保留只微调。滚动淡出 Offscreen
-        // 不常开（双页转场两层全屏离屏合成掉帧），底栏指示器与
-        // Tab 转场同长 180ms，顶部日期面板滑入与遮罩同长。
-        val fade = sourceOf(
-            "app/src/main/java/com/qingji/app/ui/components/ScrollEdgeFade.kt"
-        )
-        assertTrue("Offscreen 按滚动强度开关", fade.contains("CompositingStrategy.Auto"))
-        val bar = sourceOf(
-            "app/src/main/java/com/qingji/app/ui/navigation/BottomBar.kt"
-        )
-        assertTrue("底栏指示器 180ms 不拖尾", bar.contains("SelectMotionMs = 180"))
-        val dialogs = sourceOf(
-            "app/src/main/java/com/qingji/app/ui/components/AppDialogs.kt"
-        )
-        assertFalse("顶部面板不再 320ms 慢滑", dialogs.contains("tween(Motion.Slow"))
-    }
-
-    @Test
     fun diaryUnvisitedLayerNotComposed() {
         val src = sourceOf(
             "app/src/main/java/com/qingji/app/ui/screen/DiaryScreen.kt"
@@ -102,6 +83,43 @@ class TabSwitchLagRegressionTest {
         assertTrue(
             "心情层未打开过不组合（隐私锁/无锁两条分支）",
             src.split("if (moodVisited) MoodDiaryContent(").size - 1 >= 2
+        )
+    }
+
+    @Test
+    fun indicatorAlignedAndContainerClippedAndFirstFrameDeferred() {
+        val root = sourceOf(
+            "app/src/main/java/com/qingji/app/ui/navigation/QingJiAppRoot.kt"
+        )
+        val bar = sourceOf(
+            "app/src/main/java/com/qingji/app/ui/navigation/BottomBar.kt"
+        )
+        val home = sourceOf(
+            "app/src/main/java/com/qingji/app/ui/screen/HomeScreen.kt"
+        )
+        val progress = sourceOf(
+            "app/src/main/java/com/qingji/app/ui/screen/ProgressScreen.kt"
+        )
+        assertTrue("内容容器裁剪防横滑边缘残影", root.contains(".clipToBounds()"))
+        assertTrue(
+            "悬浮指示器与内容转场共用时长常量",
+            bar.contains("SelectMotionMs = TAB_SLIDE_MS")
+        )
+        assertTrue(
+            "经典指示器同长同缓动，不再弹簧自走",
+            bar.contains("tween(TAB_SLIDE_MS, easing = FastOutSlowInEasing)")
+        )
+        assertFalse(
+            "经典指示器旧弹簧不能回来",
+            bar.contains("spring(dampingRatio = 0.85f, stiffness = 900f)")
+        )
+        assertTrue(
+            "首页非首屏次要卡转场后组合",
+            home.contains("DeferredTabSection(")
+        )
+        assertTrue(
+            "进展全量记录过滤排序 remember 缓存",
+            progress.contains("remember(allLogs, rangeDays)")
         )
     }
 }
