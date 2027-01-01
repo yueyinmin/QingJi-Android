@@ -44,6 +44,10 @@ class AiConfigViewModel(app: Application) : AndroidViewModel(app) {
         val ok: Boolean
     )
 
+    /** 当前激活 id（供 UI 高亮）。 */
+    val activeId: StateFlow<Int> = activeConfig.map { it?.id ?: 0 }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
     /** v1.6.0 渠道中心：按服务商分组，汇启用/Key/当前/冷却状态。 */
     val channelGroups: StateFlow<List<com.qingji.app.ai.model.AiChannelGroup>> =
         combine(configs, keyStatus, activeId) { list, keys, active ->
@@ -62,10 +66,6 @@ class AiConfigViewModel(app: Application) : AndroidViewModel(app) {
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
     fun consumeMessage() { _message.value = null }
-
-    /** 当前激活 id（供 UI 高亮）。 */
-    val activeId: StateFlow<Int> = activeConfig.map { it?.id ?: 0 }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     fun hasKey(id: Int): Boolean = keyStatus.value[id] == true
 
