@@ -8,10 +8,10 @@ import java.io.File
 /** v1.5.9 B 留白分组：设置根页去框、间距圆角分级、根页无日历模式切换入口。 */
 class SettingsBGroupingTest {
     @Test
-    fun `版本升到1_5_9且159`() {
+    fun `版本升到1_6_0且160`() {
         val gradle = File("build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 159"))
-        assertTrue(gradle.contains("versionName = \"1.5.9\""))
+        assertTrue(gradle.contains("versionCode = 160"))
+        assertTrue(gradle.contains("versionName = \"1.6.0\""))
     }
 
     @Test

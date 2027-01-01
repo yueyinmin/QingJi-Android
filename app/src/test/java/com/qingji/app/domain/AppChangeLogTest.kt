@@ -58,15 +58,16 @@ class AppChangeLogTest {
     }
 
     @Test
-    fun `v1_5_9 有更新记录且排在最前`() {
+    fun `v1_6_0 有更新记录且排在最前`() {
         val r = AppChangeLog.releases.first()
-        assertEquals("1.5.9", r.versionName)
-        assertEquals(159, r.versionCode)
+        assertEquals("1.6.0", r.versionName)
+        assertEquals(160, r.versionCode)
         assertTrue(r.items.isNotEmpty())
-        // 发版后内容只入 1.5.9，不冒充已发 1.5.8
+        // 1.5.9 定档内容仍在次条，不冒充已发 1.5.8
+        val v159 = AppChangeLog.current(159)
+        assertTrue(v159?.items.orEmpty().any { it.contains("单一混排堆叠") })
         val v158 = AppChangeLog.current(158)
         assertTrue(v158?.items.orEmpty().none { it.contains("拍立得照片墙") })
-        assertTrue(r.items.any { it.contains("单一混排堆叠") })
     }
 
     @Test
