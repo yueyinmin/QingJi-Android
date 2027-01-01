@@ -314,8 +314,41 @@ class TrainingViewModel @JvmOverloads constructor(
     /** 当天已保存的会话可以继续改明细；时间与时长保留原值。 */
     fun editSession(uuid: String, onLoaded: () -> Unit = {}) {
         viewModelScope.launch {
-            val detail = repo.sessionDetail(uuid)
+            var detail = repo.sessionDetail(uuid)
             val session = detail.session
+            // 存量 0 千卡修复：健康同步旧版导入的有氧场次时长在、消耗为 0，
+            // 打开修改页先按 MET 估算重结算原记录。这样点「放弃」恢复的
+            // 是修好的原值，不会放弃完首页还留一条 0 千卡记录。
+            if (session != null) {
+                val zeroCardio = detail.items.filterIsInstance<WorkoutItem.Cardio>()
+                    .any { it.durationSec > 0L && it.calculatedKcal <= 0.0 }
+                if (zeroCardio) {
+                    runCatching {
+                        val mets = metDefaults.value.ifEmpty { repo.health().typeMetDefaults() }
+                        val weight = settleWeight.value.takeIf { it > 0.0 } ?: 70.0
+                        val fixed = detail.items.filterIsInstance<WorkoutItem.Cardio>().map { item ->
+                            if (item.durationSec > 0L && item.calculatedKcal <= 0.0) {
+                                TrainingItemMapper.withCardioKcal(
+                                    item, null, mets, weight, item.durationSec
+                                )
+                            } else item
+                        }
+                        if (fixed.any { it.calculatedKcal > 0.0 }) {
+                            repo.saveUnifiedSession(
+                                session = session,
+                                items = detail.items.filter { it !is WorkoutItem.Cardio },
+                                cardio = fixed,
+                                settleWeightKg = weight
+                            )
+                            detail = repo.sessionDetail(uuid)
+                        }
+                    }.onFailure {
+                        com.qingji.app.util.AppErrorLog.record(
+                            "训练/0千卡原记录修复", it.message, it
+                        )
+                    }
+                }
+            }
             if (session == null) {
                 say(sNow("这次训练已经不在了"))
                 return@launch
@@ -638,7 +671,9 @@ class TrainingViewModel @JvmOverloads constructor(
             try {
                 // ---------- 第一段：数据库保存。只有这里的异常才算「保存失败」 ----------
                 val result = try {
-                    val mets = metDefaults.value
+                    // MET 表是 WhileSubscribed 异步加载，保存时可能还没到；
+                    // 空表直接现查，不能拿空表结算把有氧消耗打成 0。
+                    val mets = metDefaults.value.ifEmpty { repo.health().typeMetDefaults() }
                     // 按快照构建统一项目；目标只在 targetConfigJson，实际值只来自用户录入。
                     val allItems = snapshot.exercises.mapIndexed { i, e ->
                         val entity = exercises.value.firstOrNull { it.uuid == e.exerciseUuid }

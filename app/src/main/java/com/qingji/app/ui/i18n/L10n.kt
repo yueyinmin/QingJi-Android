@@ -2167,6 +2167,8 @@ private val EN: Map<String, String> = mapOf(
     "保存训练" to "Save Workout",
     "补记到哪一天？" to "Backfill to which day?",
     "放弃这次训练？" to "Discard this workout?",
+    "放弃这次修改？" to "Discard these changes?",
+    "这次修改不会保存，恢复到修改前的原记录，原记录不会被删除。" to "These changes won't be saved. The original workout stays as it was and won't be deleted.",
     "还没保存的动作和组数据都会清掉，已经保存过的训练不受影响。" to "Unsaved exercises and sets will be cleared. Saved workouts are not affected.",
     "HIIT 间歇" to "HIIT",
     "目标时长 " to "Target duration ",

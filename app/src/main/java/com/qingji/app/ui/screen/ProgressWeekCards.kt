@@ -592,6 +592,8 @@ fun ExerciseWeekContent(
                                     model = coil.request.ImageRequest.Builder(
                                         androidx.compose.ui.platform.LocalContext.current
                                     ).data("file:///android_asset/$asset")
+                                    // 范围切换时行复用，关 Coil 交叉淡入防图标双影
+                                    .crossfade(false)
                                         .apply {
                                             if (asset.endsWith(".svg")) {
                                                 decoderFactory(coil.decode.SvgDecoder.Factory())

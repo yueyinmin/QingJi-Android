@@ -693,18 +693,22 @@ fun QingJiAppRoot(
                                 fadeIn(tween(com.qingji.app.ui.theme.SHARED_PAGE_ENTER_MS, delayMillis = com.qingji.app.ui.theme.SHARED_PAGE_ENTER_DELAY_MS, easing = androidx.compose.animation.core.LinearEasing))
                             from in tabRoutes && to in tabRoutes ->
                                 if (personaSharedEnabled && navDirection != 0) {
+                                    // 入层延迟 50ms：出层先淡到大半再滑入，
+                                    // 两页不同时半透明叠字（双影）。
                                     slideInHorizontally(
-                                        tween(TAB_SLIDE_MS, easing = FastOutSlowInEasing)
+                                        tween(TAB_SLIDE_MS, delayMillis = 50, easing = FastOutSlowInEasing)
                                     ) { navDirection * tabSlideEnterPx } +
-                                        fadeIn(tween(120, easing = LinearOutSlowInEasing))
+                                        fadeIn(tween(120, delayMillis = 50, easing = LinearOutSlowInEasing))
                                 } else {
                                     fadeIn(tween(TAB_ENTER_MS, delayMillis = TAB_ENTER_DELAY_MS))
                                 }
                             personaSharedEnabled ->
+                                // 二级页入层延迟 70ms 等出层淡完再滑入，
+                                // 保留方向感但两页不半透明叠字。
                                 slideInHorizontally(
-                                    tween(200, easing = FastOutSlowInEasing)
+                                    tween(170, delayMillis = 70, easing = FastOutSlowInEasing)
                                 ) { pageSlideEnterPx } +
-                                    fadeIn(tween(140, easing = LinearOutSlowInEasing))
+                                    fadeIn(tween(130, delayMillis = 70, easing = LinearOutSlowInEasing))
                             else -> com.qingji.app.ui.theme.Motion.pageEnter
                         }
                     },
@@ -750,9 +754,9 @@ fun QingJiAppRoot(
                                 fadeIn(tween(TAB_ENTER_MS, delayMillis = TAB_ENTER_DELAY_MS))
                             personaSharedEnabled ->
                                 slideInHorizontally(
-                                    tween(200, easing = FastOutSlowInEasing)
+                                    tween(170, delayMillis = 70, easing = FastOutSlowInEasing)
                                 ) { -pageSlideEnterPx } +
-                                    fadeIn(tween(140, easing = LinearOutSlowInEasing))
+                                    fadeIn(tween(130, delayMillis = 70, easing = LinearOutSlowInEasing))
                             else -> com.qingji.app.ui.theme.Motion.popEnter
                         }
                     },

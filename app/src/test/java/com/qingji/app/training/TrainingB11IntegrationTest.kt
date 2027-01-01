@@ -277,4 +277,43 @@ class TrainingB11IntegrationTest {
         val row = db.workoutCardioDetailDao().findBySession("s16").single()
         assertEquals(581.0, row.calculatedKcal, 1.0)
     }
+
+    // T17：健康同步「其他运动」22 分钟不能落成 0 千卡。
+    // 旧链路：导入 calculatedKcal=0 → 账本不写、日记投影 0；
+    // 修改页放弃只清草稿，原记录仍是 0。现导入/修复走 withCardioKcal
+    // 通用档估算，且已算好的热量不被空 MET 表清零。
+    @Test
+    fun `T17 其他运动22分钟估算消耗且已算热量不被清零`() = runBlocking {
+        val mets = mapOf("strength_moderate" to Triple(4.25, 5.0, 5.75))
+        val imported = TrainingItemMapper.withCardioKcal(
+            WorkoutItem.Cardio(
+                itemId = "hc-item", exerciseUuid = "", name = "其他运动", order = 0,
+                durationSec = 22 * 60L
+            ),
+            entity = null, metDefaults = mets, weightKg = 70.0,
+            sessionDurationSec = 22 * 60L
+        )
+        assertTrue(imported.calculatedKcal > 100.0)
+        repo.saveUnifiedSession(session("s17"), emptyList(), listOf(imported), 70.0)
+        val row = db.workoutCardioDetailDao().findBySession("s17").single()
+        assertTrue(row.calculatedKcal > 100.0)
+        val log = db.exerciseLogDao().findBySourceId("s17")
+        assertNotNull(log)
+        assertTrue(log!!.kcal > 100.0)
+
+        // MET 表还没加载完（空表）时重算不能把已算好的热量打回 0
+        val preserved = TrainingItemMapper.withCardioKcal(imported, null, emptyMap(), 70.0)
+        assertEquals(imported.calculatedKcal, preserved.calculatedKcal, 0.001)
+
+        // 草稿 actualJson 里录入卡已算好的热量，draftToItem 不清零
+        val draft = DraftExercise(
+            key = "d17", exerciseUuid = "", name = "其他运动",
+            recordType = ExerciseRecordType.CARDIO.key,
+            actualJson = WorkoutItem.toJson(imported)
+        )
+        val item = TrainingItemMapper.draftToItem(
+            draft, ExerciseRecordType.CARDIO, "s17", 0
+        ) as WorkoutItem.Cardio
+        assertEquals(imported.calculatedKcal, item.calculatedKcal, 0.001)
+    }
 }

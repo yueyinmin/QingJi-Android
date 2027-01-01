@@ -77,10 +77,13 @@ object TrainingItemMapper {
                     durationSec = a?.durationSec ?: 0L,
                     distanceMeters = a?.distanceMeters,
                     intensity = a?.intensity,
-                    calculatedKcal = kcal,
-                    calculationMethod = method,
-                    calculationVersion = version,
-                    weightSnapshot = weightSnapshot,
+                    // 录入卡 emit 时已按动作 MET 算好热量写进 actualJson；
+                    // 调用方没再给 kcal 时保留它，不能在这里清零后靠重算兜底
+                    //（MET 表还没加载完时重算会把真实消耗打成 0 千卡）。
+                    calculatedKcal = if (kcal > 0.0) kcal else (a?.calculatedKcal ?: 0.0),
+                    calculationMethod = method.ifBlank { a?.calculationMethod.orEmpty() },
+                    calculationVersion = version.ifBlank { a?.calculationVersion.orEmpty() },
+                    weightSnapshot = weightSnapshot ?: a?.weightSnapshot,
                     targetConfigJson = target
                 )
             }
@@ -100,9 +103,9 @@ object TrainingItemMapper {
                     workSec = a?.workSec ?: 0,
                     restSec = a?.restSec ?: 0,
                     rounds = a?.rounds ?: 0,
-                    calculatedKcal = kcal,
-                    calculationVersion = version,
-                    weightSnapshot = weightSnapshot,
+                    calculatedKcal = if (kcal > 0.0) kcal else (a?.calculatedKcal ?: 0.0),
+                    calculationVersion = version.ifBlank { a?.calculationVersion.orEmpty() },
+                    weightSnapshot = weightSnapshot ?: a?.weightSnapshot,
                     targetConfigJson = target
                 )
             }
@@ -235,9 +238,13 @@ object TrainingItemMapper {
         val resolvedType = activityType?.takeIf { metDefaults.containsKey(it) }
             ?: nameType?.takeIf { metDefaults.containsKey(it) }
             ?: "strength_moderate".takeIf { metDefaults.containsKey(it) }
-            ?: return item.copy(calculatedKcal = 0.0, calculationMethod = "", calculationVersion = "", weightSnapshot = null)
+            // MET 表未加载/无此类型时，若录入时已算好热量就原样保留，
+            // 绝不把已有消耗清零成「0 千卡未计入」；本来就没有才保持 0 不造数。
+            ?: return if (item.calculatedKcal > 0.0 && item.calculatedKcal.isFinite()) item
+                else item.copy(calculatedKcal = 0.0, calculationMethod = "", calculationVersion = "", weightSnapshot = null)
         if (item.durationSec <= 0L || weightKg <= 0.0) {
-            return item.copy(calculatedKcal = 0.0, calculationMethod = "", calculationVersion = "", weightSnapshot = null)
+            return if (item.calculatedKcal > 0.0 && item.calculatedKcal.isFinite() && item.durationSec > 0L) item
+                else item.copy(calculatedKcal = 0.0, calculationMethod = "", calculationVersion = "", weightSnapshot = null)
         }
         val met = metDefaults.getValue(resolvedType).second
         val estimate = ExerciseCalculator.estimate(

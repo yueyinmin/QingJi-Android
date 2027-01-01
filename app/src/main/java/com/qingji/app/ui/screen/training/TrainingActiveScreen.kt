@@ -772,19 +772,33 @@ fun TrainingActiveScreen(
     }
 
     if (showDiscard) {
+        // 编辑已保存场次时放弃 = 只丢这次修改、恢复原记录（不删原记录）；
+        // 新建/补记时放弃 = 清掉未保存草稿。文案分开说清，不让用户以为
+        // 放弃会删掉已保存的那条、或以为原记录会被改成 0。
+        val editingSaved = d?.editingUuid?.isNotEmpty() == true
         AppDialog(
-            title = s("放弃这次训练？"),
+            title = s(if (editingSaved) "放弃这次修改？" else "放弃这次训练？"),
             confirmText = s("放弃"),
             danger = true,
             onConfirm = {
                 vm.discard()
                 showDiscard = false
-                onBack()
+                // 先让弹窗退场再返回：弹窗滑出与页面 pop 转场同帧叠加
+                // 会双影叠字（2027-01-01 mulin 录屏）。等退场走完再走。
+                scope.launch {
+                    delay(190)
+                    onBack()
+                }
             },
             onDismiss = { showDiscard = false }
         ) {
-            Text(s("还没保存的动作和组数据都会清掉，已经保存过的训练不受影响。"),
-                fontSize = 14.sp, color = TextPrimary)
+            Text(
+                s(
+                    if (editingSaved) "这次修改不会保存，恢复到修改前的原记录，原记录不会被删除。"
+                    else "还没保存的动作和组数据都会清掉，已经保存过的训练不受影响。"
+                ),
+                fontSize = 14.sp, color = TextPrimary
+            )
         }
     }
 }
