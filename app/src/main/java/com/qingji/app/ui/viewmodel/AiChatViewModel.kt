@@ -2390,18 +2390,41 @@ class AiChatViewModel private constructor(
             page = context,
             // 复盘完整版：周复盘必须接周事实（逐日聚合+缺失日期），不能再走日事实；
             // 今日/历史复盘走日事实（档案+30天趋势+目标缺口+当日数据）。
-            recentSummary = when {
-                com.qingji.app.domain.ai.AiAnalysisLauncher.isWeekly(context) ->
-                    repo.buildWeeklyFacts()
-                intent.needsDailyFacts || com.qingji.app.domain.ai.AiAnalysisLauncher.isReview(context) ->
-                    repo.buildDailyFacts(factsDate)
-                else -> null
+            // v1.6.0 数据依据三档：平时今日小摘要、问记录只查被问域、分析复盘才深查。
+            recentSummary = run {
+                val plan = com.qingji.app.ai.agent.AiDataTierResolver.resolve(
+                    question = question,
+                    intent = healthIntent,
+                    isReview = com.qingji.app.domain.ai.AiAnalysisLauncher.isReview(context),
+                    isWeeklyReview = com.qingji.app.domain.ai.AiAnalysisLauncher.isWeekly(context)
+                )
+                when (plan.tier) {
+                    com.qingji.app.ai.agent.AiDataTier.TODAY ->
+                        repo.buildTodaySummaryFacts(factsDate)
+                    com.qingji.app.ai.agent.AiDataTier.FOCUSED ->
+                        repo.buildFocusedFacts(factsDate, plan.domains)
+                    com.qingji.app.ai.agent.AiDataTier.DEEP -> when {
+                        com.qingji.app.domain.ai.AiAnalysisLauncher.isWeekly(context) ->
+                            repo.buildWeeklyFacts()
+                        plan.lookbackDays >= 28 || com.qingji.app.domain.ai.AiAnalysisLauncher.isReview(context) ->
+                            repo.buildDailyFacts(factsDate)
+                        else -> repo.buildWeeklyFacts()
+                    }
+                }
             },
             recentSummaryMaxChars = if (com.qingji.app.domain.ai.AiAnalysisLauncher.isReview(context)) 6000 else 1200,
             reviewMode = com.qingji.app.domain.ai.AiAnalysisLauncher.isReview(context),
             // QJ-HEALTH-PLATFORM-V3：健康数据按问题选层读取，读失败不影响正常回答。
-            healthContext = runCatching { healthContextProvider.build(question, factsDate, healthIntent) }
-                .getOrNull()?.takeIf { it.isNotBlank() },
+            healthContext = runCatching {
+                val plan = com.qingji.app.ai.agent.AiDataTierResolver.resolve(
+                    question, healthIntent,
+                    com.qingji.app.domain.ai.AiAnalysisLauncher.isReview(context),
+                    com.qingji.app.domain.ai.AiAnalysisLauncher.isWeekly(context)
+                )
+                // 今日档不读 Health Connect；聚焦/深查才按被问层读取。
+                if (plan.tier == com.qingji.app.ai.agent.AiDataTier.TODAY) ""
+                else healthContextProvider.build(question, factsDate, healthIntent)
+            }.getOrNull()?.takeIf { it.isNotBlank() },
             imageBase64 = pendingImageBase64,
             imageMime = pendingImageMime,
             memories = memories,

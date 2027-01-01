@@ -341,7 +341,16 @@ class QingJiRepository(
         val saved = config.copy(id = id, updatedAt = System.currentTimeMillis())
         db.aiConfigDao().save(saved)
         // 传了 key 才覆盖该配置的 Key；null = 保持原 Key（编辑留空）
-        if (key != null) ApiKeyStore.save(context, id, key)
+        // v1.6.0 渠道中心：同渠道填一次 Key 同步到其它模型配置，旧配置不迁移；
+        // 自定义渠道只认同一 Base URL，不同站点不串 Key。Key 仍只进加密存储。
+        if (key != null) {
+            ApiKeyStore.save(context, id, key)
+            if (key.isNotBlank()) {
+                val targets = com.qingji.app.ai.model.AiChannelCenter
+                    .keySyncTargetIds(saved, db.aiConfigDao().getAll())
+                targets.forEach { ApiKeyStore.save(context, it, key) }
+            }
+        }
         // 首次保存（还没有激活服务）自动激活第一条，避免用户存完还要手动切
         if (getActiveAiConfig() == null) setActiveAiConfig(id)
         return saved
@@ -3556,6 +3565,115 @@ class QingJiRepository(
                 append("解读时必须先提示用户核对这几条体重记录，不得把异常变化当作减重/增重成果夸奖，也不得据此给激进建议。")
             }
         }
+    }
+
+    /**
+     * v1.6.0 数据依据第一档：今日小摘要。
+     * 只给剩余/摄入/饮水/运动/最新体重/连续天数，平时聊天不带整份日事实。
+     * 无记录明示，不把无记录说成 0 执行。
+     */
+    suspend fun buildTodaySummaryFacts(date: LocalDate): String {
+        val profile = db.userProfileDao().get()
+        val summary = db.foodLogDao().observeDailySummary(date).first()
+        val meals = db.foodLogDao().observeMealSummary(date).first()
+        val water = db.waterLogDao().observeTodayMl(date).first() ?: 0
+        val exercises = db.exerciseLogDao().findRange(date, date)
+        val latestWeight = db.weightLogDao().latestEffective(date)
+        val activeDates = observeActiveDates().first()
+        val streak = com.qingji.app.domain.Achievements.streakDays(
+            activeDates.map { it.toString() }.toSet(),
+            date.toString(),
+            date.minusDays(1).toString()
+        )
+        val kcal = summary?.totalKcal?.toInt() ?: 0
+        val goal = profile?.dailyKcalGoal ?: 0
+        return buildString {
+            append("【今日小摘要】$date。")
+            if (meals.isEmpty()) append("今日饮食无记录（不代表没吃）。")
+            else append("今日已摄入 $kcal 千卡，热量预算 $goal 千卡，剩余 ${goal - kcal} 千卡。")
+            append(if (water > 0) "饮水 $water/${profile?.waterGoalMl ?: 0}ml。" else "饮水无记录。")
+            if (exercises.isEmpty()) append("运动无记录。")
+            else append("运动 ${exercises.sumOf { it.minutes }}分钟/${exercises.sumOf { it.kcal }.toInt()}千卡。")
+            append(latestWeight?.let { "最新体重 ${fmt1(it.weightKg)}kg（${it.date}）。" } ?: "体重无记录。")
+            append("连续记录 $streak 天。")
+            append("只依据以上今日小摘要回答，缺失项不得猜测。")
+        }.take(600)
+    }
+
+    /**
+     * v1.6.0 数据依据第二档：只查被问的域。
+     * 每个域只读自己的表并封顶 1200 字；问饮水不带饮食趋势，问体重不带日记。
+     */
+    suspend fun buildFocusedFacts(
+        date: LocalDate,
+        domains: Set<com.qingji.app.ai.orchestrator.HealthDomain>
+    ): String {
+        val profile = db.userProfileDao().get()
+        val parts = mutableListOf<String>()
+        if (domains.any {
+                it == com.qingji.app.ai.orchestrator.HealthDomain.FOOD_LOG ||
+                    it == com.qingji.app.ai.orchestrator.HealthDomain.NUTRITION_TARGET ||
+                    it == com.qingji.app.ai.orchestrator.HealthDomain.FOOD_LIBRARY
+            }) {
+            val summary = db.foodLogDao().observeDailySummary(date).first()
+            val meals = db.foodLogDao().observeMealSummary(date).first()
+            if (meals.isEmpty()) {
+                parts += "【饮食】$date 无饮食记录（不代表没吃）。"
+            } else {
+                val mealText = meals.joinToString("、") {
+                    "${it.mealType}:${it.kcal?.toInt() ?: 0}千卡/${it.itemCount}项"
+                }
+                parts += "【饮食】$date 摄入 ${summary?.totalKcal?.toInt() ?: 0}千卡" +
+                    "（预算 ${profile?.dailyKcalGoal ?: 0}千卡），蛋白 ${summary?.totalProtein?.toInt() ?: 0}g、" +
+                    "碳水 ${summary?.totalCarb?.toInt() ?: 0}g、脂肪 ${summary?.totalFat?.toInt() ?: 0}g；各餐 $mealText。"
+            }
+        }
+        if (com.qingji.app.ai.orchestrator.HealthDomain.WATER in domains) {
+            val water = db.waterLogDao().observeTodayMl(date).first() ?: 0
+            parts += if (water > 0) {
+                "【饮水】$date 饮水 $water/${profile?.waterGoalMl ?: 0}ml。"
+            } else "【饮水】$date 无饮水记录（不代表没喝）。"
+        }
+        if (domains.any {
+                it == com.qingji.app.ai.orchestrator.HealthDomain.WEIGHT ||
+                    it == com.qingji.app.ai.orchestrator.HealthDomain.BODY ||
+                    it == com.qingji.app.ai.orchestrator.HealthDomain.GOAL
+            }) {
+            val weights = db.weightLogDao().observeRange(date.minusDays(6), date).first()
+            val latest = db.weightLogDao().latestEffective(date)
+            parts += when {
+                latest == null -> "【体重】无体重记录。"
+                weights.size >= 2 -> "【体重】最新 ${fmt1(latest.weightKg)}kg（${latest.date}），" +
+                    "近7天 ${weights.size} 条，${weights.first().date} ${fmt1(weights.first().weightKg)}kg → " +
+                    "${weights.last().date} ${fmt1(weights.last().weightKg)}kg。"
+                else -> "【体重】最新 ${fmt1(latest.weightKg)}kg（${latest.date}），近7天只有 ${weights.size} 条。"
+            }
+        }
+        if (domains.any {
+                it == com.qingji.app.ai.orchestrator.HealthDomain.TRAINING ||
+                    it == com.qingji.app.ai.orchestrator.HealthDomain.TRAINING_PLAN ||
+                    it == com.qingji.app.ai.orchestrator.HealthDomain.ENERGY ||
+                    it == com.qingji.app.ai.orchestrator.HealthDomain.STEPS ||
+                    it == com.qingji.app.ai.orchestrator.HealthDomain.DISTANCE
+            }) {
+            val exercises = db.exerciseLogDao().findRange(date, date)
+            parts += if (exercises.isEmpty()) {
+                "【运动】$date 无运动记录（不代表没活动）。"
+            } else {
+                "【运动】$date " + exercises.joinToString("、") {
+                    "${it.type}${it.minutes}分钟/${it.kcal.toInt()}千卡"
+                } + "，合计 ${exercises.sumOf { it.minutes }}分钟/${exercises.sumOf { it.kcal }.toInt()}千卡。"
+            }
+        }
+        if (com.qingji.app.ai.orchestrator.HealthDomain.SLEEP in domains) {
+            val minutes = com.qingji.app.domain.SleepDayTotal.minutesOf(
+                db.sleepDao().findRange(date.toString(), date.toString())
+            )
+            parts += if (minutes > 0) "【睡眠】$date 睡眠记录 $minutes 分钟。"
+            else "【睡眠】$date 无睡眠记录（不代表没睡）。"
+        }
+        if (parts.isEmpty()) return buildTodaySummaryFacts(date)
+        return (parts.joinToString("") + "只依据以上被问数据回答，缺失项不得猜测。").take(1200)
     }
 
     /**

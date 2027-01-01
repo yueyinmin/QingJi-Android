@@ -155,6 +155,7 @@ fun AiConfigScreen(
     val activeId by vm.activeId.collectAsState()
     val keyStatus by vm.keyStatus.collectAsState()
     val testResults by vm.testResults.collectAsState()
+    val channelGroups by vm.channelGroups.collectAsState()
     val vmMessage by vm.message.collectAsState()
 
     var editing by remember { mutableStateOf<AiConfig?>(null) } // null=不显示表单
@@ -318,6 +319,47 @@ fun AiConfigScreen(
                             "${if (active!!.enabled) "已启用" else "未启用"}",
                         fontSize = 12.sp, color = TextSecondary
                     )
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+
+            // ---------- v1.6.0 渠道中心 ----------
+            if (channelGroups.isNotEmpty()) {
+                SectionCard {
+                    Text(sNow("渠道中心"), fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                    Spacer(Modifier.height(4.dp))
+                    Text(sNow("同一服务商的模型归为一个渠道，填一次 Key 会同步到同渠道模型；自定义渠道只同步同一接口地址。"),
+                        fontSize = 12.sp, color = TextSecondary)
+                    Spacer(Modifier.height(10.dp))
+                    channelGroups.forEach { group ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(providerName(group.provider), fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                                Text(
+                                    sNow("模型 ") + group.modelNames.size + " · " +
+                                        sNow("启用 ") + group.enabledCount + "/" + group.configs.size + " · " +
+                                        "Key " + group.keyConfiguredCount + "/" + group.configs.size +
+                                        if (group.coolingDownCount > 0) {
+                                            " · " + sNow("冷却中 ") + group.coolingDownCount
+                                        } else "",
+                                    fontSize = 12.sp, color = TextSecondary
+                                )
+                                if (group.modelNames.isNotEmpty()) {
+                                    Text(group.modelNames.joinToString("、"),
+                                        fontSize = 12.sp, color = TextSecondary)
+                                }
+                            }
+                            if (group.hasActive) {
+                                Text(sNow("当前使用"), fontSize = 12.sp, color = QingJiGreen,
+                                    modifier = Modifier.clip(RoundedCornerShape(999.dp))
+                                        .background(QingJiGreen.copy(alpha = 0.14f))
+                                        .padding(horizontal = 8.dp, vertical = 3.dp))
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
                 }
                 Spacer(Modifier.height(12.dp))
             }

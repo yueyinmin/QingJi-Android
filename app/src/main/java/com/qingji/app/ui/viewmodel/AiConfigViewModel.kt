@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -42,6 +43,18 @@ class AiConfigViewModel(app: Application) : AndroidViewModel(app) {
         val atMillis: Long,
         val ok: Boolean
     )
+
+    /** v1.6.0 渠道中心：按服务商分组，汇启用/Key/当前/冷却状态。 */
+    val channelGroups: StateFlow<List<com.qingji.app.ai.model.AiChannelGroup>> =
+        combine(configs, keyStatus, activeId) { list, keys, active ->
+            val gateway = com.qingji.app.ai.model.ModelGateway()
+            com.qingji.app.ai.model.AiChannelCenter.groups(
+                configs = list,
+                hasKey = { keys[it] == true },
+                activeId = active,
+                isCoolingDown = { gateway.isCoolingDown(it) }
+            )
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _testResults = MutableStateFlow<Map<Int, TestRecord>>(emptyMap())
     val testResults: StateFlow<Map<Int, TestRecord>> = _testResults.asStateFlow()

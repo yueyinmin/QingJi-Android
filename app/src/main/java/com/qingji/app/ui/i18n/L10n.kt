@@ -23,6 +23,12 @@ val LocalUiLang = compositionLocalOf { "zh" }
 
 /** 英文表：key = 中文原文，value = 英文。没收录的条目回落中文。 */
 private val EN: Map<String, String> = mapOf(
+    // ---------- v1.6.0 渠道中心 ----------
+    "渠道中心" to "Provider channels",
+    "同一服务商的模型归为一个渠道，填一次 Key 会同步到同渠道模型；自定义渠道只同步同一接口地址。" to "Models from one provider form one channel. Entering a key once syncs it to models in that channel; custom channels only sync within the same endpoint.",
+    "模型 " to "Models ",
+    "启用 " to "Enabled ",
+    "冷却中 " to "Cooling down ",
     // ---------- v1.5.9 Spotlight 聚光引导 ----------
     "先添加一个服务，接口地址和模型名会按服务商预填。" to "Add a service first; the endpoint and model name are prefilled for the provider.",
     "填写 API Key" to "Enter your API key",
