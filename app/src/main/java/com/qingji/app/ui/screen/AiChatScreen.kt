@@ -69,6 +69,7 @@ import com.qingji.app.ui.navigation.DockBottomMargin
 import com.qingji.app.ui.navigation.DockHorizontalMargin
 import com.qingji.app.ui.components.PermissionRationaleDialog
 import com.qingji.app.ui.screen.aichat.AiChatCircleBar
+import com.qingji.app.ui.screen.aichat.AiChatModelSwitchPill
 import com.qingji.app.ui.screen.aichat.aiChatMessageTopFade
 import com.qingji.app.ui.screen.aichat.ChatDimens
 import com.qingji.app.ui.screen.aichat.ChatComposer
@@ -124,6 +125,8 @@ fun AiChatScreen(
     vm: AiChatViewModel = viewModel()
 ) {
     val state by vm.uiState.collectAsState()
+    val modelOptions by vm.modelOptions.collectAsState()
+    val activeModelConfigId by vm.activeModelConfigId.collectAsState()
     val listState = rememberLazyListState()
 
     var showConversations by remember { mutableStateOf(false) }
@@ -663,7 +666,9 @@ fun AiChatScreen(
             // 键盘弹起时逐帧长高，最后一项（含快捷胶囊）能完整滚到
             // 输入栏上方，不被输入栏和键盘盖住。
             bottomPadding = bottomBarHeight + imeExtra + 12.dp,
-            topPadding = ChatDimens.listTopPad(density.fontScale),
+            // 热切模型胶囊占顶栏下方一行，列表顶距同步让位，首条不被压
+            topPadding = ChatDimens.listTopPad(density.fontScale) +
+                if (modelOptions.isNotEmpty()) 40.dp else 0.dp,
             quickPrompts = if (showQuickPrompts) QUICK_PROMPTS.map { s(it) } else emptyList(),
             onQuickPrompt = { question -> sendNow(question) },
             proposalBusyId = state.proposalBusyId,
@@ -724,6 +729,17 @@ fun AiChatScreen(
             onOpenSettings = { showMore = true },
             modifier = Modifier.align(Alignment.TopCenter)
                 .zIndex(3f)
+        )
+
+        // v1.6.0 对话内热切模型：人格胶囊下方，生成中禁用
+        AiChatModelSwitchPill(
+            options = modelOptions,
+            activeConfigId = activeModelConfigId,
+            enabled = !state.isRunning,
+            onSelect = { vm.switchModel(it) },
+            modifier = Modifier.align(Alignment.TopCenter)
+                .zIndex(3f)
+                .padding(top = ChatDimens.listTopPad(density.fontScale) - 6.dp)
         )
 
         // 底部功能区（提醒卡 / 快捷发送 / 输入栏）层级在消息之上，

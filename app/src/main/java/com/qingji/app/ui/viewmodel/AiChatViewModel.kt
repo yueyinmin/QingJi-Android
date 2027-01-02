@@ -364,6 +364,8 @@ class AiChatViewModel private constructor(
     private var pendingImagePath: String = ""
     private var pendingImageMime: String = "image/jpeg"
     private var messagesJob: Job? = null
+    /** v1.6.0 会话压缩增量缓存：按会话隔离，热切模型不失效。 */
+    private val historyCompactionCache = com.qingji.app.ai.agent.HistoryCompactionCache()
     private var messageLimit = 100
     /** 连续输出截断次数；成功一轮清零，达到 2 次提醒开新对话。 */
     private var consecutiveTruncations = 0
@@ -376,6 +378,62 @@ class AiChatViewModel private constructor(
         )
     )
     val uiState: StateFlow<AiChatUiState> = _uiState
+
+    // ---------- v1.6.0 对话内热切模型 ----------
+    // 只改激活 id：不新建会话、不清历史；生成中禁用切换，
+    // 在跑请求用它自己那份 config 快照，下一条消息才走新模型。
+    private val _modelOptions = MutableStateFlow<List<ChatModelOption>>(emptyList())
+    val modelOptions: StateFlow<List<ChatModelOption>> = _modelOptions
+    private val _activeModelConfigId = MutableStateFlow(0)
+    val activeModelConfigId: StateFlow<Int> = _activeModelConfigId
+
+    private fun refreshModelOptions() {
+        if (!usesRealStore) return
+        viewModelScope.launch {
+            val configs = runCatching { repo.getAiConfigs() }.getOrDefault(emptyList())
+            val active = runCatching { repo.getActiveAiConfig() }.getOrNull()
+            _activeModelConfigId.value = active?.id ?: 0
+            val usable = mutableListOf<com.qingji.app.data.local.entity.AiConfig>()
+            for (config in configs) {
+                if (config.id > 0 && config.enabled && repo.hasApiKey(config.id)) {
+                    usable += config
+                }
+            }
+            _modelOptions.value = usable
+                .map { config ->
+                    ChatModelOption(
+                        configId = config.id,
+                        label = config.displayName.ifBlank {
+                            when (config.provider) {
+                                "qwen" -> sNow("通义千问")
+                                "glm" -> sNow("智谱")
+                                "siliconflow" -> sNow("硅基流动")
+                                "doubao" -> sNow("豆包")
+                                "custom" -> sNow("自定义")
+                                else -> config.provider
+                            }
+                        },
+                        modelName = config.textModel
+                    )
+                }
+        }
+    }
+
+    fun switchModel(configId: Int) {
+        if (_uiState.value.isRunning) return
+        if (_modelOptions.value.none { it.configId == configId }) return
+        if (configId == _activeModelConfigId.value) return
+        _activeModelConfigId.value = configId
+        viewModelScope.launch {
+            runCatching { repo.setActiveAiConfig(configId) }
+                .onFailure {
+                    com.qingji.app.util.AppErrorLog.record(
+                        "AI管家/热切模型", it.message, it
+                    )
+                    refreshModelOptions()
+                }
+        }
+    }
 
     constructor(app: Application) : this(app, null, null, null, null, Unit)
 
@@ -421,6 +479,7 @@ class AiChatViewModel private constructor(
                 }
             }
         }
+        refreshModelOptions()
         if (usesRealStore) {
             viewModelScope.launch {
                 PersonaPrefs.observe(getApplication()).collect { prefs ->
@@ -2378,7 +2437,11 @@ class AiChatViewModel private constructor(
             ).notes
         }.getOrDefault(emptyList())
         // 上下文压缩：旧轮次压成一条摘要（user 级上下文注入），最近轮次保留原文，总长封顶。
-        val compacted = compactChatHistory(_uiState.value.persistedMessages, question)
+        val compacted = compactChatHistory(
+            _uiState.value.persistedMessages, question,
+            cache = historyCompactionCache,
+            conversationId = _uiState.value.activeConversationId.orEmpty()
+        )
         if (compacted.stillOverLimit) {
             _uiState.update { it.copy(showNewConversationHint = true) }
         }

@@ -16,6 +16,13 @@ import com.qingji.app.ui.i18n.sNow
  */
 enum class ChatRole { USER, ASSISTANT }
 
+/** v1.6.0 对话内热切模型选项：只列已启用且有 Key 的配置。 */
+data class ChatModelOption(
+    val configId: Int,
+    val label: String,
+    val modelName: String
+)
+
 data class ChatMessageUi(
     val id: String,
     val role: ChatRole,

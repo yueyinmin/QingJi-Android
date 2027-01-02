@@ -26,6 +26,10 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.widthIn
 import com.qingji.app.ui.components.qingJiScrollEdgeFade
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.CardWhite
@@ -106,5 +110,85 @@ private fun CircleBarButton(
             tint = TextPrimary,
             modifier = Modifier.size(24.dp)
         )
+    }
+}
+
+/**
+ * v1.6.0 对话内热切模型胶囊：顶栏人格胶囊下方的小胶囊，
+ * 显示当前服务+模型，点开下拉切换（只列已启用且有 Key 的配置，
+ * 当前项打勾）。生成中禁用，不打断在跑请求；不新建会话、不清历史。
+ */
+@androidx.compose.runtime.Composable
+fun AiChatModelSwitchPill(
+    options: List<com.qingji.app.ui.viewmodel.ChatModelOption>,
+    activeConfigId: Int,
+    enabled: Boolean,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (options.isEmpty()) return
+    var expanded by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf(false)
+    }
+    val active = options.firstOrNull { it.configId == activeConfigId } ?: options.first()
+    Box(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .shadow(4.dp, androidx.compose.foundation.shape.RoundedCornerShape(999.dp))
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(999.dp))
+                .background(CardWhite.copy(alpha = 0.94f))
+                .clickable(enabled = enabled) { expanded = true }
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            androidx.compose.material3.Text(
+                text = active.label + " · " + active.modelName,
+                fontSize = 12.sp,
+                color = if (enabled) TextPrimary
+                else com.qingji.app.ui.theme.TextSecondary,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 220.dp)
+            )
+            Spacer(Modifier.size(2.dp))
+            Icon(
+                imageVector = androidx.compose.material.icons.Icons.Filled.KeyboardArrowDown,
+                contentDescription = s("切换模型"),
+                tint = com.qingji.app.ui.theme.TextSecondary,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        com.qingji.app.ui.components.AppDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            options.forEach { option ->
+                com.qingji.app.ui.components.AppDropdownMenuItem(
+                    text = {
+                        androidx.compose.material3.Text(
+                            option.label + " · " + option.modelName,
+                            fontSize = 13.sp,
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+                    },
+                    leadingIcon = if (option.configId == active.configId) {
+                        {
+                            Icon(
+                                imageVector = androidx.compose.material.icons.Icons.Filled.Check,
+                                contentDescription = s("当前使用"),
+                                tint = com.qingji.app.ui.theme.QingJiGreen,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    } else null,
+                    onClick = {
+                        expanded = false
+                        onSelect(option.configId)
+                    }
+                )
+            }
+        }
     }
 }

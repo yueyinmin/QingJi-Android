@@ -166,11 +166,13 @@ fun AiConfigScreen(
     val keyStatus by vm.keyStatus.collectAsState()
     val testResults by vm.testResults.collectAsState()
     val channelGroups by vm.channelGroups.collectAsState()
+    val testingGroupKey by vm.testingGroupKey.collectAsState()
     val vmMessage by vm.message.collectAsState()
 
     var editing by remember { mutableStateOf<AiConfig?>(null) } // null=不显示表单
     var isNew by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<AiConfig?>(null) }
+    var pendingDeleteGroup by remember { mutableStateOf<com.qingji.app.ai.model.AiChannelGroup?>(null) }
     // 点预设前若已填模型名，先确认，避免把用户填好的模型名冲掉
     // （硅基流动用户填 zai-org/GLM-5.3-Flash 后点预设会被 Qwen 预设覆盖）。
     var pendingPreset by remember { mutableStateOf<Preset?>(null) }
@@ -368,6 +370,33 @@ fun AiConfigScreen(
                                         .padding(horizontal = 8.dp, vertical = 3.dp))
                             }
                         }
+                        // v1.6.0 渠道整组管理：启用/停用、整组测试、删除整组（二次确认）
+                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            val allEnabled = group.enabledCount == group.configs.size
+                            Text(
+                                if (allEnabled) sNow("全部停用") else sNow("全部启用"),
+                                fontSize = 12.sp, color = QingJiGreenDark,
+                                modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                                    .clickable { vm.setGroupEnabled(group, !allEnabled) }
+                                    .padding(horizontal = 4.dp, vertical = 6.dp)
+                            )
+                            Text(
+                                if (testingGroupKey == group.channelKey) sNow("测试中…")
+                                else sNow("测试连通性"),
+                                fontSize = 12.sp, color = QingJiGreenDark,
+                                modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                                    .clickable(enabled = testingGroupKey == null) {
+                                        vm.testGroup(group)
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 6.dp)
+                            )
+                            Text(
+                                sNow("删除整组"), fontSize = 12.sp, color = TextSecondary,
+                                modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                                    .clickable { pendingDeleteGroup = group }
+                                    .padding(horizontal = 4.dp, vertical = 6.dp)
+                            )
+                        }
                         Spacer(Modifier.height(8.dp))
                     }
                 }
@@ -419,10 +448,14 @@ fun AiConfigScreen(
                                     val time = java.time.Instant.ofEpochMilli(test.atMillis)
                                         .atZone(java.time.ZoneId.systemDefault())
                                         .format(java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm"))
+                                    val stale = System.currentTimeMillis() - test.atMillis >
+                                        com.qingji.app.data.prefs.AiTestRecord.STALE_AFTER_MS
                                     Text(
-                                        s("最近测试（") + time + s("）：") + s(test.label) + if (test.detail.isNotBlank()) " · ${test.detail.take(40)}" else "",
+                                        s("最近测试（") + time + s("）：") + s(test.label) +
+                                            (if (test.detail.isNotBlank()) " · ${test.detail.take(40)}" else "") +
+                                            (if (stale) sNow(" · 已超过 7 天，需重测") else ""),
                                         fontSize = 12.sp,
-                                        color = if (test.ok) QingJiGreen else TextSecondary
+                                        color = if (test.ok && !stale) QingJiGreen else TextSecondary
                                     )
                                 }
                                 Spacer(Modifier.height(6.dp))
@@ -746,6 +779,27 @@ fun AiConfigScreen(
             Text(
                 s("确定删除「") + target.displayName.ifBlank { providerName(target.provider) } + s("」？") +
                     sNow("只删这个服务，其它配置和 Key 不受影响。"),
+                fontSize = 13.sp, color = TextSecondary
+            )
+        }
+    }
+    pendingDeleteGroup?.let { group ->
+        AppDialog(
+            title = sNow("删除整组渠道"),
+            confirmText = sNow("删除整组"),
+            danger = true,
+            onConfirm = {
+                vm.deleteGroup(group)
+                pendingDeleteGroup = null
+            },
+            onDismiss = { pendingDeleteGroup = null }
+        ) {
+            Text(
+                sNow("确定删除渠道「") + providerName(group.provider) + sNow("」的 ") +
+                    group.configs.size + sNow(" 个模型配置？各自的 Key 一并删除，删了找不回来。") +
+                    if (group.hasActive) {
+                        sNow("当前使用在这一组，删后会自动切换到其它可用服务。")
+                    } else "",
                 fontSize = 13.sp, color = TextSecondary
             )
         }
