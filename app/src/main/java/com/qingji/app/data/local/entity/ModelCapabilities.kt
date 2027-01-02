@@ -40,6 +40,8 @@ fun providerFromBaseUrl(baseUrl: String): String? {
         "minimax" in url -> "minimax"
         "volces.com" in url || "ark.cn-" in url -> "doubao"
         "api.openai.com" in url -> "openai"
+        "api.anthropic.com" in url -> "anthropic"
+        "generativelanguage.googleapis.com" in url -> "gemini"
         else -> null
     }
 }
@@ -132,6 +134,10 @@ fun classifyModel(
             providerHasDefaultSpeech)
     val usableSpeech = if (speechLooksLikeText) "" else canonicalSpeechModel(provider, speech)
     val (route, effective) = when {
+        // v1.6.0 原生协议只接文本/图片/工具，语音转写未接原生音频接口：
+        // 明示无转写，不把音频按 OpenAI 兼容格式发去官方原生端点。
+        provider == "anthropic" || provider == "claude" || provider == "gemini" ->
+            SpeechRoute.NONE to ""
         provider == "deepseek" -> SpeechRoute.DEEPSEEK_ASR to ""
         speechLower.hasAny("asr", "whisper", "sensevoice", "transcribe", "telespeech") &&
             provider != "qwen" -> SpeechRoute.TRANSCRIPTION to canonicalSpeechModel(provider, speech)

@@ -140,6 +140,16 @@ private val presets = listOf(
         speechModel = "gpt-4o-mini-transcribe",
         hint = "gpt-5-mini 文本+识图（非全模态），识别自动用 minimal 推理档提速；语音用 gpt-4o-mini-transcribe 转写"
     ),
+    // v1.6.0 原生协议：官方地址自动走 Anthropic Messages / Gemini
+    // generateContent，不再拼 chat/completions。模型名以官网为准，可手改。
+    Preset(
+        "Anthropic", "https://api.anthropic.com", "claude-sonnet-4-5", "claude-sonnet-4-5",
+        hint = "Anthropic 原生协议（Messages），文本+识图；模型名以 Anthropic 官网为准，可手改；无语音转写接口，语音输入请手动输入或换支持转写的服务商"
+    ),
+    Preset(
+        "Gemini", "https://generativelanguage.googleapis.com/v1beta", "gemini-2.5-flash", "gemini-2.5-flash",
+        hint = "Gemini 原生协议（generateContent），文本+识图；模型名以 Google AI 官网为准，可手改；语音转写未接原生音频接口，语音输入请手动输入或换支持转写的服务商"
+    ),
     Preset("自定义", "", "")
 )
 
@@ -752,6 +762,8 @@ private fun providerName(provider: String): String = when (provider) {
     "minimax" -> "MiniMax"
     "doubao" -> sNow("豆包")
     "openai" -> "OpenAI"
+    "anthropic" -> "Anthropic"
+    "gemini" -> "Gemini"
     else -> sNow("自定义")
 }
 
@@ -764,5 +776,7 @@ private fun Preset.key(): String = when (name) {
     "MiniMax" -> "minimax"
     "豆包" -> "doubao"
     "OpenAI" -> "openai"
+    "Anthropic" -> "anthropic"
+    "Gemini" -> "gemini"
     else -> "custom"
 }

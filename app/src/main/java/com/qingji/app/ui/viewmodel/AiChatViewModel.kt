@@ -43,7 +43,7 @@ import com.qingji.app.domain.ai.persona.PersonaStyleProfile
 import com.qingji.app.domain.ai.persona.PersonaStyleSettings
 import com.qingji.app.data.remote.ai.AiError
 import com.qingji.app.data.remote.ai.countsTowardGatewayCooldown
-import com.qingji.app.data.remote.ai.OpenAiCompatibleProvider
+import com.qingji.app.data.remote.ai.AiProviderFactory
 import com.qingji.app.data.repository.HealthRepository
 import com.qingji.app.data.repository.QingJiRepository
 import com.qingji.app.data.repository.TrainingRepository
@@ -101,7 +101,9 @@ class AiChatViewModel private constructor(
         )
         val registry = toolFactory.createRegistry()
         QingJiAgent(
-            provider = OpenAiCompatibleProvider(
+            // v1.6.0 多协议：按每条请求自己的 config 快照选协议实现，
+            // 对话内热切模型只改激活 id，在跑请求不受影响。
+            provider = AiProviderFactory.routing(
                 // 聊天真实 HTTP 计数仅作诊断观测，不扣用户逻辑额度
                 onHttpAttempt = { repo.recordAiHttpAttempt() }
             ),

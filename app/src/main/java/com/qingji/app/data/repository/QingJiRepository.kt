@@ -46,7 +46,7 @@ import com.qingji.app.data.remote.ai.AiRecognitionParser
 import com.qingji.app.data.remote.ai.AiRequest
 import com.qingji.app.data.remote.ai.AiResponse
 import com.qingji.app.data.remote.ai.AiTokenBudget
-import com.qingji.app.data.remote.ai.OpenAiCompatibleProvider
+import com.qingji.app.data.remote.ai.AiProviderFactory
 import com.qingji.app.data.remote.ai.RecognitionTrace
 import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.domain.AiResultRules
@@ -95,8 +95,8 @@ class QingJiRepository(
      * 用于在单测里捕获真正发给模型的 facts，验证历史日期数据未串到今天。
      */
     private val analyzeExecutor: (suspend (AiConfig, String, String) -> Result<String>)? = null,
-    /** B01：AI 服务提供者，生产走 OpenAI 兼容实现。 */
-    private val aiProvider: AiProvider = OpenAiCompatibleProvider(),
+    /** B01/v1.6.0：AI 服务提供者，生产按配置协议路由（OpenAI 兼容/Anthropic/Gemini 原生）。 */
+    private val aiProvider: AiProvider = AiProviderFactory.routing(),
     /**
      * QJ-MODEL-GATEWAY-INTEGRATION-V2：食物识别统一路由网关（可注入供测试）。
      * 生产默认走带能力持久化的网关；测试可传无 store 的网关验证候选链。

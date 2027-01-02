@@ -29,6 +29,8 @@ private val EN: Map<String, String> = mapOf(
     "模型 " to "Models ",
     "启用 " to "Enabled ",
     "冷却中 " to "Cooling down ",
+    "Anthropic 原生协议（Messages），文本+识图；模型名以 Anthropic 官网为准，可手改；无语音转写接口，语音输入请手动输入或换支持转写的服务商" to "Anthropic native protocol (Messages), text + image. Check the model name on Anthropic's official site and edit if needed. No speech transcription; type instead or use a provider with transcription.",
+    "Gemini 原生协议（generateContent），文本+识图；模型名以 Google AI 官网为准，可手改；语音转写未接原生音频接口，语音输入请手动输入或换支持转写的服务商" to "Gemini native protocol (generateContent), text + image. Check the model name on Google AI's official site and edit if needed. Native audio transcription is not wired up; type instead or use a provider with transcription.",
     // ---------- v1.5.9 Spotlight 聚光引导 ----------
     "先添加一个服务，接口地址和模型名会按服务商预填。" to "Add a service first; the endpoint and model name are prefilled for the provider.",
     "填写 API Key" to "Enter your API key",
