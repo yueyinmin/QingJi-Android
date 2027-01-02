@@ -67,7 +67,7 @@ data class AgentRequest(
 )
 
 /** 一轮历史对话。role 只用 user / assistant。 */
-data class ChatTurn(val role: String, val text: String)
+data class ChatTurn(val role: String, val text: String, val id: String = "")
 
 /** 模型最终结论。dataRange 为空表示模型未给出时间范围，应视为弱证据。 */
 data class AgentConclusion(

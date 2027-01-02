@@ -33,7 +33,9 @@ internal fun PersistedChatMessage.toChatMessageUi() = ChatMessageUi(
  */
 internal fun compactChatHistory(
     persistedMessages: List<ChatMessageUi>,
-    currentQuestion: String
+    currentQuestion: String,
+    cache: com.qingji.app.ai.agent.HistoryCompactionCache? = null,
+    conversationId: String = ""
 ): com.qingji.app.ai.agent.HistoryCompactor.Result {
     val msgs = persistedMessages
         .filter { !it.isError && !it.pending && it.id != "welcome" && it.text.isNotBlank() }
@@ -44,10 +46,13 @@ internal fun compactChatHistory(
     val turns = withoutCurrent.map { msg ->
         com.qingji.app.ai.agent.ChatTurn(
             role = if (msg.role == ChatRole.USER) "user" else "assistant",
-            text = msg.text
+            text = msg.text,
+            id = msg.id
         )
     }
-    return com.qingji.app.ai.agent.HistoryCompactor.compact(turns)
+    // v1.6.0 会话缓存增量：有缓存走增量（结果与全量一致），无缓存保持全量口径。
+    return cache?.compact(conversationId, turns)
+        ?: com.qingji.app.ai.agent.HistoryCompactor.compact(turns)
 }
 
 /** 自动发送的幂等键：同一上下文重复触发只发一次。 */

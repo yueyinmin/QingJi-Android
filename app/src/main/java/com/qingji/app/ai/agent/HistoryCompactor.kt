@@ -54,11 +54,34 @@ object HistoryCompactor {
                 recent.sumOf { minOf(it.text.trim().length, TURN_MAX_CHARS) }
     }
 
+    /**
+     * 单条轮次的压缩素材（要点片段 + 长度）。增量缓存按条缓存它，
+     * 新消息只算新条目，摘要组装口径与全量完全一致。
+     */
+    internal data class TurnDigest(
+        val role: String,
+        val snippet: String?,
+        val trimmedLength: Int
+    )
+
+    internal fun digestOf(turn: ChatTurn): TurnDigest = TurnDigest(
+        role = turn.role,
+        snippet = snippetOf(turn),
+        trimmedLength = turn.text.trim().length
+    )
+
     fun compact(history: List<ChatTurn>): Result {
         val turns = history.filter { it.text.isNotBlank() }
+        return compactWithDigests(turns, turns.map { digestOf(it) })
+    }
+
+    internal fun compactWithDigests(
+        turns: List<ChatTurn>,
+        digests: List<TurnDigest>
+    ): Result {
         if (turns.isEmpty()) return Result(summary = null, recent = emptyList())
 
-        val totalChars = turns.sumOf { it.text.trim().length }
+        val totalChars = digests.sumOf { it.trimmedLength }
         if (turns.size <= TRIGGER_TURNS && totalChars <= TRIGGER_CHARS) {
             return Result(summary = null, recent = turns.takeLast(TRIGGER_TURNS))
         }
@@ -67,7 +90,7 @@ object HistoryCompactor {
         val older = turns.dropLast(RECENT_KEEP)
         if (older.isEmpty()) return Result(summary = null, recent = recent)
 
-        val (summary, dropped) = summarize(older)
+        val (summary, dropped) = summarize(digests.dropLast(RECENT_KEEP))
         return Result(
             summary = summary,
             recent = recent,
@@ -81,7 +104,7 @@ object HistoryCompactor {
      * 本地规则摘要：用户原话优先（偏好、纠正、目标都在里面），
      * 助手只留结论首句。去重、限长，超预算的条目计数为 dropped。
      */
-    private fun summarize(older: List<ChatTurn>): Pair<String, Int> {
+    private fun summarize(older: List<TurnDigest>): Pair<String, Int> {
         val userCount = older.count { it.role != "assistant" }
         val assistantCount = older.size - userCount
         val header = "早期对话摘要（本地压缩，共 ${older.size} 条：用户 $userCount / 助手 $assistantCount；" +
@@ -95,7 +118,7 @@ object HistoryCompactor {
         // 先用户、后助手；同角色内保持时间顺序。
         val ordered = older.filter { it.role != "assistant" } + older.filter { it.role == "assistant" }
         for (turn in ordered) {
-            val snippet = snippetOf(turn) ?: continue
+            val snippet = turn.snippet ?: continue
             if (!seen.add(snippet)) continue
             val line = if (turn.role == "assistant") "- 助手曾答：$snippet" else "- 用户曾说：$snippet"
             if (used + line.length + 1 > SUMMARY_MAX_CHARS) {
