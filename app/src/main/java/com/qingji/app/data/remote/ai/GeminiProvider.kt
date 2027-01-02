@@ -17,7 +17,7 @@ import org.json.JSONObject
  * functionResponse。错误走 [mapNativeHttpError] 分类后统一出口。
  * 未经真机实测（无 Gemini Key 环境），解析层单测覆盖，待真机验。
  */
-class GeminiProvider(
+internal class GeminiProvider(
     onHttpAttempt: (suspend () -> Unit)? = null,
     clientFactory: (AiConfig) -> OkHttpClient = { OpenAiCompatibleProvider.defaultClient(it) }
 ) : NativeAiProviderBase("Gemini", onHttpAttempt, clientFactory) {

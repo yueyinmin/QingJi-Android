@@ -16,7 +16,7 @@ import org.json.JSONObject
  * 错误走 [mapNativeHttpError] 分类后统一出口，不拼原始异常给用户。
  * 未经真机实测（无 Anthropic Key 环境），解析层单测覆盖，待真机验。
  */
-class AnthropicProvider(
+internal class AnthropicProvider(
     onHttpAttempt: (suspend () -> Unit)? = null,
     clientFactory: (AiConfig) -> OkHttpClient = { OpenAiCompatibleProvider.defaultClient(it) }
 ) : NativeAiProviderBase("Anthropic", onHttpAttempt, clientFactory) {
