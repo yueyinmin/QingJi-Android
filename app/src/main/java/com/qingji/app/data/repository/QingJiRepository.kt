@@ -4063,6 +4063,7 @@ class QingJiRepository(
                     SettingsStore.clear(context)
                     com.qingji.app.data.prefs.AiMemoryPrefs.clear(context)
                     com.qingji.app.data.prefs.NudgePrefs.clear(context)
+                    com.qingji.app.data.prefs.WorldBookPrefs.clear(context)
                     com.qingji.app.data.prefs.WorkoutDraftStore(context).clearAll()
                     com.qingji.app.data.prefs.DiaryPrivacyStore.disable(context)
                     com.qingji.app.data.prefs.UpdateNoticeStore(context).clear()

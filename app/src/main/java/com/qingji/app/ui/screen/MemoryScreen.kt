@@ -43,6 +43,7 @@ import com.qingji.app.domain.memory.MemoryStatus
 import com.qingji.app.domain.memory.MemoryTruth
 import com.qingji.app.ui.components.HintBox
 import com.qingji.app.ui.components.PageTopBar
+import com.qingji.app.ui.components.QingJiSearchBar
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.theme.SurfaceVariant
 import com.qingji.app.ui.theme.WarnOrange
@@ -70,6 +71,7 @@ import com.qingji.app.ui.i18n.s
 @Composable
 fun MemoryScreen(
     onBack: () -> Unit,
+    onOpenWorldBook: () -> Unit = {},
     vm: MemoryViewModel = viewModel()
 ) {
     val state by vm.uiState.collectAsState()
@@ -94,6 +96,32 @@ fun MemoryScreen(
                 HintBox(
                     text = s("说「记住…」直接保存；聊到偏好/忌口/目标时会先问你要不要记住，确认后才存。删除会话不会删除记忆；") +
                         s("AI 推断必须你确认才算事实。恢复出厂才会整表清空。")
+                )
+            }
+
+            item {
+                // v1.6.0 世界书与提示词分段入口：与记忆同属「过去保存的信息」
+                SectionCard(onClick = onOpenWorldBook) {
+                    Text(
+                        text = s("世界书与提示词分段"),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = s("自己维护过敏、伤病、器械条件等档案，提到关键词自动带给管家；也能看清提示词每段是什么。"),
+                        fontSize = 12.sp,
+                        color = TextSecondary,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+            }
+
+            item {
+                QingJiSearchBar(
+                    value = state.query,
+                    onValueChange = vm::setQuery,
+                    placeholder = s("搜索记忆内容或类别")
                 )
             }
 
@@ -148,7 +176,9 @@ fun MemoryScreen(
 
             item {
                 Text(
-                    text = s("共 ") + (state.memories.size) + s(" 条 · 生效中 ") + (state.activeCount) + s(" 条"),
+                    text = s("共 ") + (state.memories.size) + s(" 条 · 生效 ") + (state.activeCount) +
+                        s(" · 已失效 ") + (state.invalidatedCount) +
+                        s(" · 推断待确认 ") + (state.pendingInferenceCount),
                     fontSize = 12.sp,
                     color = TextSecondary,
                     modifier = Modifier.padding(top = 4.dp)
@@ -158,7 +188,11 @@ fun MemoryScreen(
             if (state.visible.isEmpty()) {
                 item {
                     Text(
-                        text = s("还没有这类记忆。在对话里说「我不吃香菜」或「记住我不吃香菜」，确认后就会存下来。"),
+                        text = if (state.query.isNotBlank()) {
+                            s("没有匹配的记忆，换个关键词或清掉搜索看看。")
+                        } else {
+                            s("还没有这类记忆。在对话里说「我不吃香菜」或「记住我不吃香菜」，确认后就会存下来。")
+                        },
                         fontSize = 12.sp,
                         color = TextSecondary,
                         modifier = Modifier.padding(vertical = 20.dp)
@@ -175,6 +209,7 @@ fun MemoryScreen(
                         editText = record.content
                     },
                     onInvalidate = { vm.invalidate(record) },
+                    onRestore = { vm.restore(record) },
                     onDelete = { deleteTarget = record }
                 )
             }
@@ -189,6 +224,16 @@ fun MemoryScreen(
             onDismissRequest = vm::dismissMessage,
             confirmButton = {
                 TextButton(onClick = vm::dismissMessage) { Text(s("知道了")) }
+            },
+            // v1.6.0 删除可撤销：刚删的那条在消息里带撤销动作，整条写回
+            dismissButton = if (state.undoRecord != null) {
+                {
+                    TextButton(onClick = vm::undoDelete) {
+                        Text(s("撤销"), color = QingJiGreenDark)
+                    }
+                }
+            } else {
+                null
             },
             title = { Text(s("记忆")) },
             text = { Text(message) }
@@ -284,6 +329,7 @@ private fun MemoryCard(
     onConfirm: () -> Unit,
     onCorrect: () -> Unit,
     onInvalidate: () -> Unit,
+    onRestore: () -> Unit,
     onDelete: () -> Unit
 ) {
     SectionCard {
@@ -310,6 +356,13 @@ private fun MemoryCard(
                     background = SurfaceVariant
                 )
             }
+            Spacer(modifier = Modifier.width(6.dp))
+            // v1.6.0 来源标签：用户口述 / 用户确认 / AI 推断 / 正式记录
+            Badge(
+                text = record.source.label,
+                color = TextSecondary,
+                background = SurfaceVariant
+            )
         }
 
         Text(
@@ -327,6 +380,25 @@ private fun MemoryCard(
             modifier = Modifier.padding(top = 4.dp)
         )
 
+        // v1.6.0 推断置信度与到期日：有才显
+        val confidence = record.confidence
+        if (record.truthType == MemoryTruth.INFERRED && confidence != null) {
+            Text(
+                text = s("推断置信度 ") + (confidence * 100).toInt() + "%",
+                fontSize = 12.sp,
+                color = WarnOrange,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+        }
+        if (record.expiresAt > 0L) {
+            Text(
+                text = s("到期日 ") + formatDate(record.expiresAt),
+                fontSize = 12.sp,
+                color = TextSecondary,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -339,6 +411,9 @@ private fun MemoryCard(
             if (record.status == MemoryStatus.ACTIVE) {
                 ActionText(text = s("纠正"), color = QingJiGreenDark, onClick = onCorrect)
                 ActionText(text = s("失效"), color = TextSecondary, onClick = onInvalidate)
+            } else {
+                // 已失效可恢复生效；已过期点了会明示不可恢复（见 VM）
+                ActionText(text = s("恢复生效"), color = QingJiGreenDark, onClick = onRestore)
             }
             ActionText(text = s("删除"), color = DangerRed, onClick = onDelete)
         }

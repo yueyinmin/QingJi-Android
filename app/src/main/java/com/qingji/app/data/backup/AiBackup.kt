@@ -23,6 +23,10 @@ import org.json.JSONObject
  * 老备份没有 customPersonas 键：恢复时不动本机自定义人物（null 与
  * 空列表语义不同，空列表 = 导出设备本来就没有，整表换成空）。
  *
+ * v1.6.0 起带世界书（worldBook，用户自己维护的健康档案条目），
+ * 同一口径：老备份没有 worldBook 键 → null，恢复时不动本机世界书；
+ * 键存在（哪怕空数组）→ 整表替换。逐条过 WorldBook 规整门禁。
+ *
  * 不带什么：
  * - ai_tool_call / ai_token_usage：过程与用量数据，重新用起来就会重新产生；
  * - ai_proposal：它是「待确认的展示镜像」，跨设备没有意义，
@@ -43,12 +47,14 @@ data class AiBackup(
     /** B3 自定义人物（名称/人设，不带图片）；null = 老备份没这段，恢复时不动本机。 */
     val customPersonas: List<com.qingji.app.domain.ai.persona.PersonaDefinition>? = null,
     /** B3 导出时的默认人格 id；null = 老备份没记，恢复时按自定义人物是否还在决定。 */
-    val defaultPersonaId: String? = null
+    val defaultPersonaId: String? = null,
+    /** v1.6.0 世界书条目；null = 老备份没这段，恢复时不动本机世界书。 */
+    val worldBook: List<com.qingji.app.domain.ai.WorldBookEntry>? = null
 ) {
 
     fun isEmpty(): Boolean =
         conversations.isEmpty() && messages.isEmpty() && memories.isEmpty() && nudges.isEmpty() &&
-            customPersonas.isNullOrEmpty()
+            customPersonas.isNullOrEmpty() && worldBook.isNullOrEmpty()
 
     companion object {
         /** 本段从第几版备份开始存在；用来判断「老备份不要动本机 AI 数据」。 */
@@ -196,10 +202,41 @@ data class AiBackup(
             val defaultPersonaId = obj.optString("defaultPersonaId").trim()
                 .takeIf { it.isNotEmpty() }
 
+            // v1.6.0 世界书：键缺失（老备份）→ null，恢复时不动本机世界书；
+            // 键存在（哪怕空数组）→ 整表替换。备份无签名，逐条过门禁：
+            // id 非空去重、标题/内容/关键词截到与正常保存同上限、封顶条数
+            // （统一走 WorldBook.normalizeAll）。
+            val worldBook = if (!obj.has("worldBook")) {
+                null
+            } else {
+                val parsed = (obj.optJSONArray("worldBook") ?: JSONArray())
+                    .mapObjects { o ->
+                        val keywordsArray = o.optJSONArray("keywords")
+                        val keywords = if (keywordsArray == null) {
+                            emptyList()
+                        } else {
+                            (0 until keywordsArray.length()).map { keywordsArray.optString(it) }
+                        }
+                        com.qingji.app.domain.ai.WorldBook.normalize(
+                            com.qingji.app.domain.ai.WorldBookEntry(
+                                id = o.optString("id"),
+                                title = o.optString("title"),
+                                keywords = keywords,
+                                content = o.optString("content"),
+                                enabled = o.optBoolean("enabled", true),
+                                priority = o.optInt("priority", 0),
+                                updatedAt = o.optLong("updatedAt", 0L)
+                            )
+                        )
+                    }
+                com.qingji.app.domain.ai.WorldBook.normalizeAll(parsed)
+            }
+
             return AiBackup(
                 conversations, messages, memories, nudges,
                 customPersonas = customPersonas,
-                defaultPersonaId = defaultPersonaId
+                defaultPersonaId = defaultPersonaId,
+                worldBook = worldBook
             )
         }
 
@@ -309,6 +346,23 @@ data class AiBackup(
                 }
             })
             defaultPersonaId?.let { put("defaultPersonaId", it) }
+        }
+        // v1.6.0 世界书：null（没读到本机世界书/老备份）就不写键，
+        // 恢复端按老备份处理，不拿空列表把别人本机的世界书清掉。
+        worldBook?.let { entries ->
+            put("worldBook", JSONArray().apply {
+                entries.forEach { entry ->
+                    put(JSONObject().apply {
+                        put("id", entry.id)
+                        put("title", entry.title)
+                        put("keywords", JSONArray(entry.keywords))
+                        put("content", entry.content)
+                        put("enabled", entry.enabled)
+                        put("priority", entry.priority)
+                        put("updatedAt", entry.updatedAt)
+                    })
+                }
+            })
         }
     }
 

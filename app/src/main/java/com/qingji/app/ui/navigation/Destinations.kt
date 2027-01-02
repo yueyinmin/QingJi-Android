@@ -77,6 +77,8 @@ object QingJiRoutes {
     fun aiChat(context: String = "首页") = "ai_chat/$context"
     /** 阶段 I：AI 长期记忆管理页（查看/纠正/失效/删除/关类别）。 */
     const val AiMemory = "ai_memory"
+    /** v1.6.0 世界书与提示词分段（记忆页顶部入口卡进入）。 */
+    const val AiWorldBook = "ai_world_book"
     /** 阶段 J：管家提醒的设置与历史（开关/静默时段/条数/回看）。 */
     const val AiNudge = "ai_nudge"
     /** M9 数据备份 / 导出 / 导入。 */
@@ -197,7 +199,7 @@ object QingJiRoutes {
     /** 这些是全屏子页面：打开时不显示底部导航栏。 */
     val fullScreenRoutes = setOf(
         Settings, HealthDataCenter, DeviceBinding, SearchFood, TextAi, TextAiWithPrefill, TextAiWithContext, Weight, AiConfig, Profile, GoalCalorie,
-        ImageRecord, RecognitionTask, VoiceRecord, Barcode, BarcodeWithCode, AiAnalysis, AiAnalysisWithDate, AiChat, AiMemory, AiNudge, Backup, DiaryEdit, MealDetail, FoodDayDetail, FoodReceipt, FoodCalendar,
+        ImageRecord, RecognitionTask, VoiceRecord, Barcode, BarcodeWithCode, AiAnalysis, AiAnalysisWithDate, AiChat, AiMemory, AiWorldBook, AiNudge, Backup, DiaryEdit, MealDetail, FoodDayDetail, FoodReceipt, FoodCalendar,
         Fasting, FoodPreference, FoodLibrary, CustomFoodEdit, UserBrandManage, FoodLibrarySearch,
         Tools, CalorieConverter, OneRepMax, PlateCalculator, NavyBodyFat, WoodenFish, Cycle,
         WidgetSettings, ExercisePicker, ExerciseConfirm, StrengthQuickRecord, // 补记页也是全屏页：隐藏底栏避免遮挡保存按钮

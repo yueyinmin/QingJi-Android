@@ -12,6 +12,7 @@ import com.qingji.app.data.prefs.AiMemoryPrefs
 import com.qingji.app.domain.memory.MemoryCategory
 import com.qingji.app.domain.memory.MemoryRecord
 import com.qingji.app.domain.memory.MemoryStatus
+import com.qingji.app.domain.memory.MemoryTruth
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -32,13 +33,47 @@ class MemoryViewModel private constructor(
     data class UiState(
         val memories: List<MemoryRecord> = emptyList(),
         val filter: MemoryCategory? = null,
+        /** v1.6.0 关键词搜索，与类别筛选叠加（过滤内容与类别标签）。 */
+        val query: String = "",
         val disabled: Set<MemoryCategory> = emptySet(),
-        val message: String? = null
+        val message: String? = null,
+        /** v1.6.0 刚删掉的那条：消息带撤销动作，撤销按原记录整条写回。 */
+        val undoRecord: MemoryRecord? = null
     ) {
         val visible: List<MemoryRecord>
-            get() = if (filter == null) memories else memories.filter { it.category == filter }
+            get() = filterVisible(memories, filter, query)
 
         val activeCount: Int get() = memories.count { it.status == MemoryStatus.ACTIVE }
+
+        /** 已失效计数（不含已过期，过期单独算在总数里）。 */
+        val invalidatedCount: Int get() = memories.count { it.status == MemoryStatus.INVALIDATED }
+
+        /** 推断待确认计数：AI 推断且仍生效、还没被用户确认成事实的。 */
+        val pendingInferenceCount: Int
+            get() = memories.count {
+                it.truthType == MemoryTruth.INFERRED && it.status == MemoryStatus.ACTIVE
+            }
+
+        companion object {
+            /**
+             * 搜索 + 类别筛选的纯函数（可单测）：先按类别筛，再按关键词筛
+             * 内容与类别标签（大小写不敏感）；关键词为空不筛。
+             */
+            fun filterVisible(
+                memories: List<MemoryRecord>,
+                filter: MemoryCategory?,
+                query: String
+            ): List<MemoryRecord> {
+                val byCategory = if (filter == null) memories
+                else memories.filter { it.category == filter }
+                val keyword = query.trim().lowercase()
+                if (keyword.isEmpty()) return byCategory
+                return byCategory.filter { record ->
+                    record.content.lowercase().contains(keyword) ||
+                        record.category.label.lowercase().contains(keyword)
+                }
+            }
+        }
     }
 
     private val _uiState = MutableStateFlow(UiState())
@@ -77,6 +112,10 @@ class MemoryViewModel private constructor(
 
     fun setFilter(category: MemoryCategory?) {
         _uiState.update { it.copy(filter = category) }
+    }
+
+    fun setQuery(query: String) {
+        _uiState.update { it.copy(query = query) }
     }
 
     /** 「不再记住这类内容」开关：只影响以后的新记忆，已经记下的不动。 */
@@ -121,14 +160,51 @@ class MemoryViewModel private constructor(
         }
     }
 
+    /** v1.6.0 已失效恢复生效；已过期不可恢复，明示原因。 */
+    fun restore(record: MemoryRecord) {
+        viewModelScope.launch {
+            val ok = runCatching { MemoryManager.restore(store, record, now()) }.getOrDefault(false)
+            _uiState.update {
+                it.copy(
+                    message = when {
+                        ok -> sNow("已恢复生效，会重新进入回答")
+                        record.status == MemoryStatus.EXPIRED ->
+                            sNow("这条已过期，不能恢复；在对话里重新说「记住…」可以再存一条")
+                        else -> sNow("这条已经在生效中了")
+                    }
+                )
+            }
+        }
+    }
+
     fun delete(record: MemoryRecord) {
         viewModelScope.launch {
-            runCatching { MemoryManager.delete(store, record) }
-            _uiState.update { it.copy(message = sNow("已删除这条记忆，饮食/体重/训练记录不受影响")) }
+            val ok = runCatching { MemoryManager.delete(store, record) }.isSuccess
+            _uiState.update {
+                it.copy(
+                    message = sNow("已删除这条记忆，饮食/体重/训练记录不受影响"),
+                    undoRecord = if (ok) record else null
+                )
+            }
+        }
+    }
+
+    /** 删除撤销：按原记录整条写回；冲突（已存在同内容）明示，不覆盖。 */
+    fun undoDelete() {
+        val record = _uiState.value.undoRecord ?: return
+        viewModelScope.launch {
+            val ok = runCatching { MemoryManager.undoDelete(store, record) }.getOrDefault(false)
+            _uiState.update {
+                it.copy(
+                    message = if (ok) sNow("已撤销删除，这条记忆回来了")
+                    else sNow("已经有同样内容的记忆了，没有重复写回"),
+                    undoRecord = null
+                )
+            }
         }
     }
 
     fun dismissMessage() {
-        _uiState.update { it.copy(message = null) }
+        _uiState.update { it.copy(message = null, undoRecord = null) }
     }
 }

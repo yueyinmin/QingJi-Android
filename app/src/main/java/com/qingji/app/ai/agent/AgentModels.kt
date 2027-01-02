@@ -63,7 +63,13 @@ data class AgentRequest(
      */
     val historySummary: String? = null,
     /** v1.5.4 人格表达层提示词（已组装）；只影响风格，不改事实/工具/契约。 */
-    val personaPrompt: String? = null
+    val personaPrompt: String? = null,
+    /**
+     * v1.6.0 世界书注入块（已按本轮问题匹配组装，见 WorldBook.buildBlock）。
+     * 用户自己维护的健康档案资料，与记忆/摘要同级走 user 级
+     * 【过去保存的信息】块，绝不进 system；null = 本轮没有命中条目。
+     */
+    val worldBookBlock: String? = null
 )
 
 /** 一轮历史对话。role 只用 user / assistant。 */

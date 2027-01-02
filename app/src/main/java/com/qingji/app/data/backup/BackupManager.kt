@@ -714,14 +714,27 @@ class BackupManager(
             )
 personaWarning = sNow("自定义人物读取失败，本次备份不含自定义人物。其他数据仍会备份；需要人物时修好后重新导出")
         }.getOrNull()
+        // v1.6.0 世界书进备份。读不到时 worldBook 留 null（不写键），
+        // 恢复端不会误清本机世界书；失败单独记日志 + warning，不拖垮整段。
+        var worldBookWarning: String? = null
+        val worldBookEntries = runCatching {
+            com.qingji.app.data.prefs.WorldBookPrefs.entries(context)
+        }.onFailure { e ->
+            com.qingji.app.util.AppErrorLog.record(
+                "备份", "世界书读取失败，本次备份不含世界书", e
+            )
+            worldBookWarning = sNow("世界书读取失败，本次备份不含世界书。其他数据仍会备份；需要世界书时修好后重新导出")
+        }.getOrNull()
         AiBackup(
             conversations = conversations,
             messages = conversations.flatMap { dao.messages(it.id) },
             memories = aiDb.aiMemoryDao().all(),
             nudges = aiDb.aiNudgeDao().all(),
             customPersonas = personaPrefs?.customs,
-            defaultPersonaId = personaPrefs?.defaultPersonaId
-        ) to personaWarning
+            defaultPersonaId = personaPrefs?.defaultPersonaId,
+            worldBook = worldBookEntries
+        ) to listOfNotNull(personaWarning, worldBookWarning)
+            .joinToString("\n").takeIf { it.isNotEmpty() }
     }.getOrElse { e ->
         com.qingji.app.util.AppErrorLog.record("备份", "AI 数据读取失败，本次备份不含 aiData 段内容", e)
 AiBackup() to sNow("AI 数据读取失败，本次备份不含 AI 对话、记忆与提醒。业务数据仍会备份；需要 AI 数据时稍后重新导出")
@@ -827,6 +840,19 @@ AiBackup() to sNow("AI 数据读取失败，本次备份不含 AI 对话、记�
                     "备份", "AI 数据已恢复，自定义人物恢复失败（$reason）", e
                 )
                 warnings += sNow("自定义人物没能恢复，不影响对话与记忆")
+            }
+        }
+        // v1.6.0 世界书整表恢复。老备份无此段（null）不动本机世界书。
+        // 写 DataStore 失败只警告：AI 库已经恢复了，不能误报整段失败。
+        p.aiData.worldBook?.let { entries ->
+            runCatching {
+                com.qingji.app.data.prefs.WorldBookPrefs.replaceAll(context, entries)
+            }.onFailure { e ->
+                val reason = e.message ?: sNow("未知原因")
+                com.qingji.app.util.AppErrorLog.record(
+                    "备份", "AI 数据已恢复，世界书恢复失败（$reason）", e
+                )
+                warnings += sNow("世界书没能恢复，不影响对话与记忆")
             }
         }
         runCatching {
@@ -1116,6 +1142,9 @@ AiBackup() to sNow("AI 数据读取失败，本次备份不含 AI 对话、记�
         if (p.aiData.nudges.isNotEmpty()) parts.add(sNow("管家提醒 ") + (p.aiData.nudges.size) + sNow(" 条"))
         if (!p.aiData.customPersonas.isNullOrEmpty()) {
             parts.add(sNow("自定义人物 ") + (p.aiData.customPersonas.size) + sNow(" 个"))
+        }
+        if (!p.aiData.worldBook.isNullOrEmpty()) {
+            parts.add(sNow("世界书 ") + (p.aiData.worldBook.size) + sNow(" 条"))
         }
         if (p.sleep.isNotEmpty()) parts.add(sNow("睡眠 ") + (p.sleep.size) + sNow(" 条"))
         if (p.recognition.tasks.isNotEmpty()) {

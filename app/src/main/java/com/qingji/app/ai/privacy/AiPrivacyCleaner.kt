@@ -81,6 +81,8 @@ object AiPrivacyCleaner {
         }
         AiMemoryPrefs.clear(context)
         NudgePrefs.clear(context)
+        // v1.6.0 世界书是用户维护的健康档案，隐私清理一并清掉
+        com.qingji.app.data.prefs.WorldBookPrefs.clear(context)
         return report
     }
 }

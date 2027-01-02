@@ -238,6 +238,27 @@ object MemoryManager {
         store.delete(record.id)
     }
 
+    /**
+     * v1.6.0 记忆可视化：已失效条目恢复生效。
+     * 只有 INVALIDATED 能恢复；EXPIRED 是到期自动失效，不可恢复（返回 false，
+     * 界面提示重新在对话里说「记住…」）；已生效的也不重复恢复。
+     */
+    suspend fun restore(store: MemoryStore, record: MemoryRecord, now: Long = System.currentTimeMillis()): Boolean {
+        if (record.status != MemoryStatus.INVALIDATED) return false
+        store.updateStatus(record.id, MemoryStatus.ACTIVE, now)
+        return true
+    }
+
+    /**
+     * v1.6.0 删除撤销：把删掉的那条按原记录整条写回（id/状态/时间原样）。
+     * 返回 false 表示写回冲突（同 id 或同类别同内容已存在），界面提示已存在，
+     * 不覆盖现有条目。
+     */
+    suspend fun undoDelete(store: MemoryStore, record: MemoryRecord): Boolean {
+        if (store.findById(record.id) != null) return false
+        return store.insert(record)
+    }
+
     /** 过期清理：到期的标 EXPIRED，之后不再参与注入。 */
     suspend fun expire(store: MemoryStore, now: Long = System.currentTimeMillis()): Int =
         store.expireOverdue(now)

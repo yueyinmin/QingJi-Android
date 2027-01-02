@@ -1165,6 +1165,13 @@ fun QingJiAppRoot(
                     // 阶段 I：长期记忆管理（查看/纠正/失效/删除/关类别）
                     composable(route = QingJiRoutes.AiMemory) {
                         com.qingji.app.ui.screen.MemoryScreen(
+                            onBack = { navController.popBackStack() },
+                            onOpenWorldBook = { navController.navigate(QingJiRoutes.AiWorldBook) }
+                        )
+                    }
+                    // v1.6.0 世界书与提示词分段
+                    composable(route = QingJiRoutes.AiWorldBook) {
+                        com.qingji.app.ui.screen.WorldBookScreen(
                             onBack = { navController.popBackStack() }
                         )
                     }

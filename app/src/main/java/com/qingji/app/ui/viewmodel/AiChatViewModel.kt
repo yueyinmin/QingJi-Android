@@ -34,6 +34,7 @@ import com.qingji.app.data.local.ai.AiProposalEntity
 import com.qingji.app.data.prefs.AiMemoryPrefs
 import com.qingji.app.data.prefs.NudgePrefs
 import com.qingji.app.data.prefs.PersonaPrefs
+import com.qingji.app.data.prefs.WorldBookPrefs
 import com.qingji.app.data.prefs.personaSnapshotOrDefault
 import com.qingji.app.domain.ai.persona.PersonaDefinition
 import com.qingji.app.domain.ai.persona.PersonaPromptComposer
@@ -2436,6 +2437,14 @@ class AiChatViewModel private constructor(
                 hasImage = pendingImageBase64 != null
             ).notes
         }.getOrDefault(emptyList())
+        // v1.6.0 世界书：按本轮问题匹配用户维护的健康档案条目（常驻或关键词命中），
+        // 组装成注入块与记忆/摘要同级走 user 级上下文；读失败回落 null，不影响主流程。
+        val worldBookBlock = runCatching {
+            com.qingji.app.domain.ai.WorldBook.buildBlock(
+                WorldBookPrefs.entries(getApplication()),
+                question
+            )
+        }.getOrNull()
         // 上下文压缩：旧轮次压成一条摘要（user 级上下文注入），最近轮次保留原文，总长封顶。
         val compacted = compactChatHistory(
             _uiState.value.persistedMessages, question,
@@ -2502,7 +2511,8 @@ class AiChatViewModel private constructor(
             personaPrompt = PersonaPromptComposer.compose(
                 _uiState.value.persona.toDefinition(),
                 currentPersonaStyle()
-            )
+            ),
+            worldBookBlock = worldBookBlock
         )
     }
 
